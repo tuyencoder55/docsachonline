@@ -36,8 +36,8 @@ HEADER = """# CODEMAP
 | Biết định dạng file chương, meta | `.agent/rules/03-data-format.md` |
 | Biết quy định giấy phép, nguồn | `.agent/rules/02-sources-and-licenses.md` |
 | Đăng nhập, gửi sách chờ duyệt, kệ chung, dashboard | `supabase/schema.sql`, `.agent/rules/06-auth-and-security.md`, `.agent/workflows/06-auth-dashboard.md` |
-| Chuyển PDF/txt thành chương trên trình duyệt | `lib/clean.js` (khớp `tools/clean.py`) |
-| Giao diện (bản kiểm tra tạm) | `index.html`; UI thật làm theo `design.md` |
+| Chuyển PDF/txt thành chương trên trình duyệt | `src/clean.ts`, `lib/clean.js` (khớp `tools/clean.py`) |
+| Giao diện & Logic ứng dụng (Vite + TypeScript) | `index.html`, `src/*.ts`, `src/styles/*.css`, `.env.example` |
 
 ## Luồng dữ liệu
 
@@ -105,11 +105,45 @@ def python_section():
     return "\n".join(out)
 
 
+def _clean_ts_params(raw_params):
+    s = re.sub(r"\s+", " ", raw_params).strip()
+    if not s:
+        return ""
+    items, cur, depth = [], [], 0
+    for ch in s:
+        if ch in "([{<":
+            depth += 1
+        elif ch in ")]}>":
+            depth = max(0, depth - 1)
+        if ch == "," and depth == 0:
+            items.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(ch)
+    if cur:
+        items.append("".join(cur).strip())
+    cleaned = []
+    for it in items:
+        if not it:
+            continue
+        if it.startswith("{") or it.startswith("["):
+            head = it.split(":", 1)[0].split("=", 1)[0].strip()
+            cleaned.append(head)
+        else:
+            name = re.split(r"[:=]", it, maxsplit=1)[0].strip()
+            cleaned.append(name)
+    return ", ".join(cleaned)
+
+
 def html_section():
-    """Liệt kê hàm JS trong index.html và lib/*.js (số dòng + mục đích)."""
-    files = [ROOT / "index.html"] + sorted((ROOT / "lib").glob("*.js")) if (ROOT / "lib").exists() else [ROOT / "index.html"]
-    rx = re.compile(r"^\s*(?:export\s+)?(?:async\s+)?function\s+(\w+)\s*\(([^)]*)\)")
-    out = ["## Web (JavaScript)", ""]
+    """Liệt kê module và hàm trong index.html, src/*.ts và lib/*.js (số dòng + mục đích)."""
+    files = [ROOT / "index.html"]
+    if (ROOT / "src").exists():
+        files += [p for p in sorted((ROOT / "src").glob("*.ts")) if not p.name.endswith(".d.ts")]
+    if (ROOT / "lib").exists():
+        files += sorted((ROOT / "lib").glob("*.js"))
+    fn_start_rx = re.compile(r"^\s*(?:export\s+)?(?:async\s+)?function\s+(\w+)\s*\(")
+    out = ["## Web (TypeScript & JavaScript)", ""]
     for p in files:
         if not p.exists():
             continue
@@ -118,10 +152,26 @@ def html_section():
         out.append(f"### `{p.relative_to(ROOT).as_posix()}`  ({len(lines)} dòng)")
         if purpose:
             out.append(purpose)
-        for i, line in enumerate(lines, 1):
-            m = rx.match(line)
-            if m:
-                out.append(f"- `{m.group(1)}({m.group(2).strip()})` (dòng {i})")
+        for idx, line in enumerate(lines):
+            m = fn_start_rx.match(line)
+            if not m:
+                continue
+            fn_name = m.group(1)
+            chunk = "\n".join(lines[idx:idx + 10])
+            open_pos = chunk.find("(", chunk.find(fn_name))
+            if open_pos == -1:
+                continue
+            depth, end_pos = 0, -1
+            for k in range(open_pos, len(chunk)):
+                if chunk[k] == "(":
+                    depth += 1
+                elif chunk[k] == ")":
+                    depth -= 1
+                    if depth == 0:
+                        end_pos = k
+                        break
+            raw_params = chunk[open_pos + 1:end_pos] if end_pos != -1 else ""
+            out.append(f"- `{fn_name}({_clean_ts_params(raw_params)})` (dòng {idx + 1})")
         out.append("")
     return "\n".join(out)
 

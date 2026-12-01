@@ -6,6 +6,8 @@ __pycache__/
 *.pyc
 .DS_Store
 node_modules/
+dist/
 
 # Khóa bí mật, không bao giờ commit
 .env
+.env.local

@@ -1,0 +1,521 @@
+/* Module Tùy chỉnh Cỡ chữ (Aa) & Khay Bộ Cọ Highlight / Bút Note dưới chân quyển sách */
+
+/* ================= 1. CỤM TĂNG GIẢM CHỮ & BẢNG TÙY CHỈNH Aa ================= */
+.typo-control-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.typo-Quick-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.typo-step-btn {
+  border: none;
+  background: transparent;
+  height: 100%;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--fg);
+  transition: background 0.15s, color 0.15s;
+}
+.typo-step-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.typo-step-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.typo-center-trigger {
+  border: none;
+  border-left: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  background: transparent;
+  height: 100%;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--fg);
+  transition: background 0.15s, color 0.15s;
+}
+.typo-center-trigger:hover,
+.typo-center-trigger.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.typo-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 296px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 16px;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.28);
+  z-index: 80;
+  display: none;
+  flex-direction: column;
+  gap: 12px;
+}
+.typo-popover.open {
+  display: flex;
+}
+
+.typo-pop-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.typo-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg-muted);
+}
+
+.typo-slider-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.typo-slider-wrap span {
+  font-family: var(--font-serif);
+  color: var(--fg-muted);
+  user-select: none;
+}
+.typo-range {
+  flex: 1;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.typo-seg-group {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.typo-seg-btn {
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  border-radius: 8px;
+  padding: 6px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg-muted);
+  transition: all 0.15s;
+}
+.typo-seg-btn:hover {
+  border-color: var(--accent);
+  color: var(--fg);
+}
+.typo-seg-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.typo-reset-btn {
+  border: 1px dashed var(--line);
+  background: transparent;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--fg-muted);
+  transition: all 0.15s;
+}
+.typo-reset-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* ================= 2. KHAY CỌ HIGHLIGHT & BÚT NOTE DƯỚI CHÂN QUYỂN SÁCH ================= */
+.book-under-dock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  z-index: 28;
+  flex-shrink: 0;
+}
+
+/* Nút hộp bút thu gọn đặt ngay dưới gáy sách */
+.pen-tray-collapsed-btn {
+  border: 1px solid rgba(216, 173, 120, 0.38);
+  background: linear-gradient(180deg, rgba(58, 42, 28, 0.92) 0%, rgba(38, 27, 18, 0.95) 100%);
+  color: #f5ebd9;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 99px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s, box-shadow 0.18s;
+}
+.pen-tray-collapsed-btn:hover {
+  transform: translateY(-2px);
+  border-color: #e6b970;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+
+.pen-tray-badge {
+  background: #d8955c;
+  color: #1d1610;
+  font-size: 11px;
+  font-weight: 700;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 99px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Khay gỗ đựng Cọ & Bút khi mở ra dưới chân sách */
+.pen-brush-tray {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: 5px 12px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, rgba(52, 37, 25, 0.96) 0%, rgba(33, 24, 16, 0.98) 100%);
+  border: 1px solid rgba(216, 173, 120, 0.42);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  color: #f5ebd9;
+}
+.pen-brush-tray.open {
+  display: inline-flex;
+}
+
+.tray-tool-btn {
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.06);
+  color: #efe4d2;
+  height: 31px;
+  padding: 0 11px;
+  border-radius: 99px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: all 0.16s;
+}
+.tray-tool-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  transform: translateY(-1px);
+}
+.tray-tool-btn.active {
+  background: #e6b970;
+  color: #24190f;
+  border-color: #f7d99c;
+  box-shadow: 0 3px 10px rgba(230, 185, 112, 0.35);
+}
+
+.tray-divider {
+  width: 1px;
+  height: 20px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.ink-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+}
+
+.ink-swatch {
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  padding: 0;
+  transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+.ink-swatch:hover {
+  transform: scale(1.14);
+}
+.ink-swatch.active {
+  transform: scale(1.18);
+  border-color: #fff;
+  box-shadow: 0 0 0 2px rgba(230, 185, 112, 0.75);
+}
+.ink-swatch[data-hl-color="yellow"],
+.ink-swatch[data-modal-hl-color="yellow"] { background: #facc15; }
+.ink-swatch[data-hl-color="green"],
+.ink-swatch[data-modal-hl-color="green"] { background: #4ade80; }
+.ink-swatch[data-hl-color="pink"],
+.ink-swatch[data-modal-hl-color="pink"] { background: #fb7185; }
+.ink-swatch[data-hl-color="blue"],
+.ink-swatch[data-modal-hl-color="blue"] { background: #60a5fa; }
+
+.ink-swatch[data-ink-color="ink-brown"] { background: #7c3a1d; }
+.ink-swatch[data-ink-color="ink-blue"]  { background: #2563eb; }
+.ink-swatch[data-ink-color="ink-red"]   { background: #dc2626; }
+.ink-swatch[data-ink-color="ink-black"] { background: #1e293b; border-color: rgba(255,255,255,0.6); }
+
+.tray-subtools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pen-nib-group {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.07);
+  border-radius: 99px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.nib-btn {
+  border: none;
+  background: transparent;
+  color: #d8cabc;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 99px;
+  transition: all 0.15s;
+}
+.nib-btn:hover {
+  color: #fff;
+}
+.nib-btn.active {
+  background: rgba(230, 185, 112, 0.28);
+  color: #ffe3a8;
+}
+
+/* Lớp giấy cảm ứng bút viết tay trực tiếp trên từng trang sách 3D */
+.page-ink-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 14;
+  pointer-events: none;
+}
+
+/* Khi cầm Bút viết tay hoặc Tẩy: bật cảm ứng toàn mặt giấy (kể cả hai lề trái/phải) và chống cuộn trang trên iPad/điện thoại */
+#readerView.pen-drawing-mode .page-half .page-ink-canvas {
+  pointer-events: auto;
+  touch-action: none;
+  z-index: 25;
+  cursor: crosshair;
+}
+#readerView.eraser-mode .page-half .page-ink-canvas {
+  pointer-events: auto;
+  touch-action: none;
+  z-index: 25;
+  cursor: cell;
+}
+#readerView.pen-drawing-mode .page-edge-zone,
+#readerView.eraser-mode .page-edge-zone {
+  pointer-events: none;
+}
+
+.tray-hint-text {
+  font-size: 11.5px;
+  color: #cbbba6;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+.tray-close-btn {
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: #d8cabc;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+}
+.tray-close-btn:hover {
+  background: rgba(220, 70, 60, 0.35);
+  color: #fff;
+}
+
+/* ================= 3. CHẾ ĐỘ BÔI ĐEN TÔ SÁNG TRÊN TRANG GIẤY 3D ================= */
+#readerView.annotating-mode .flipbook-frame,
+#readerView.annotating-mode .page-content,
+#readerView.annotating-mode .scroll-reader-box {
+  user-select: text;
+  -webkit-user-select: text;
+}
+#readerView.annotating-mode .page-content p,
+#readerView.annotating-mode .scroll-reader-box p {
+  cursor: text;
+}
+#readerView.eraser-mode .hl-mark {
+  cursor: pointer;
+  outline: 1px dashed rgba(192, 57, 43, 0.55);
+}
+
+/* Màu mực dạ quang trong trẻo, tự thích ứng trên giấy sáng / sepia / trang tối */
+.hl-mark {
+  color: inherit;
+  border-radius: 3px;
+  padding: 0.04em 0.08em;
+  cursor: pointer;
+  transition: filter 0.15s, box-shadow 0.2s;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.hl-mark:hover {
+  filter: brightness(0.95);
+}
+
+.hl-yellow { background: rgba(250, 204, 21, 0.42); }
+.hl-green  { background: rgba(74, 222, 128, 0.36); }
+.hl-pink   { background: rgba(251, 113, 133, 0.34); }
+.hl-blue   { background: rgba(96, 165, 250, 0.34); }
+
+html[data-paper="night"] .hl-yellow { background: rgba(234, 179, 8, 0.32); color: #fef9c3; }
+html[data-paper="night"] .hl-green  { background: rgba(34, 197, 94, 0.28); color: #dcfce7; }
+html[data-paper="night"] .hl-pink   { background: rgba(244, 63, 94, 0.30); color: #ffe4e6; }
+html[data-paper="night"] .hl-blue   { background: rgba(59, 130, 246, 0.30); color: #dbeafe; }
+
+.hl-mark.has-note {
+  border-bottom: 1.5px dashed var(--paper-accent);
+}
+
+.hl-note-inline-icon {
+  font-size: 0.78em;
+  margin-left: 3px;
+  vertical-align: baseline;
+  user-select: none;
+}
+
+@keyframes annPulseGlow {
+  0%   { box-shadow: 0 0 0 0 rgba(216, 149, 92, 0.85); }
+  70%  { box-shadow: 0 0 0 8px rgba(216, 149, 92, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(216, 149, 92, 0); }
+}
+.hl-mark.pulse-focus {
+  animation: annPulseGlow 1.3s ease-out 2;
+}
+
+/* ================= 4. HỘP VIẾT GHI CHÚ & THẺ SỔ TAY TRONG NGĂN KÉO ================= */
+.note-quote-preview {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--fg-muted);
+  background: var(--surface-2);
+  border-left: 3px solid var(--accent);
+  padding: 10px 12px;
+  border-radius: 0 8px 8px 0;
+  margin-bottom: 12px;
+  max-height: 110px;
+  overflow-y: auto;
+}
+
+.note-color-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.drawer-ann-card {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-left-width: 4px;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  transition: transform 0.15s, border-color 0.15s;
+}
+.drawer-ann-card:hover {
+  transform: translateX(2px);
+  border-color: var(--accent);
+}
+.ann-border-yellow { border-left-color: #eab308; }
+.ann-border-green  { border-left-color: #22c55e; }
+.ann-border-pink   { border-left-color: #f43f5e; }
+.ann-border-blue   { border-left-color: #3b82f6; }
+
+.drawer-ann-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+.drawer-ann-chap {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.drawer-ann-mini-btn {
+  border: none;
+  background: transparent;
+  color: var(--fg-muted);
+  font-size: 12px;
+  padding: 2px 5px;
+  border-radius: 5px;
+}
+.drawer-ann-mini-btn:hover {
+  background: var(--surface);
+  color: var(--fg);
+}
+.drawer-ann-quote {
+  font-family: var(--font-serif);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--fg);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.drawer-ann-note {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--line);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--fg-muted);
+  white-space: pre-wrap;
+}
+
+@media (max-width: 899px) {
+  .tray-hint-text { display: none; }
+  .typo-popover { right: -40px; width: 276px; }
+}

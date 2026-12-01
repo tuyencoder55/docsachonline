@@ -41,7 +41,8 @@ def main():
 
     # Chỉ thêm đúng các đường dẫn của dự án (không "git add ." để khỏi đưa nhầm file tạm trong inbox/)
     paths = ["books.json", "chapters", "covers", "pdf", "data", "CODEMAP.md", "tools", ".agent", ".github",
-             "lib", "supabase", "web-config.js", "check.html", "KE-SACH-SPEC.md",
+             "src", "lib", "supabase", "web-config.js", "check.html", "KE-SACH-SPEC.md",
+             "package.json", "package-lock.json", "tsconfig.json", "vite.config.ts", "vercel.json", ".env.example",
              "index.html", "README.md", "design.md", ".gitignore"]
     run(["git", "add"] + [x for x in paths if (ROOT / x).exists()])  # bỏ qua thư mục chưa có
     if not run(["git", "status", "--porcelain"]).stdout.strip():

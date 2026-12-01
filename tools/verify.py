@@ -103,7 +103,7 @@ def main():
     if (ROOT / ".env").exists() and (not gi.exists() or ".env" not in gi.read_text(encoding="utf-8").splitlines()):
         err(".env có tồn tại nhưng .gitignore chưa có dòng '.env'")
     jwt_rx = re.compile(r"eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}")
-    skip_dirs = {".git", "chapters", "covers", "inbox", "pdf", "node_modules", "__pycache__"}
+    skip_dirs = {".git", "chapters", "covers", "inbox", "pdf", "node_modules", "dist", "__pycache__"}
     for p in ROOT.rglob("*"):
         if (not p.is_file() or p.name == ".env" or (set(p.relative_to(ROOT).parts) & skip_dirs)
                 or p.stat().st_size > 2_000_000):

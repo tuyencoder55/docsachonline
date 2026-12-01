@@ -1,0 +1,117 @@
+/* Giao diện gốc, biến màu và thanh Header */
+:root,
+  html[data-ui-theme="light"] {
+    /* Giao diện UI chung (Sáng ấm áp theo KE-SACH-SPEC.md) — TÁCH RIÊNG với màu giấy sách */
+    --bg: #F3EBD9;
+    --bg-grad: radial-gradient(circle at 50% 12%, #f8f2e4 0%, #F3EBD9 65%, #e8dec8 100%);
+    --surface: #fbf7ee;
+    --surface-2: #eae0cc;
+    --fg: #2B2118;
+    --fg-muted: #5C4B3B;
+    --line: #d9ccb6;
+    --accent: #9c5628;
+    --accent-hover: #7f431c;
+    --accent-soft: rgba(156, 86, 40, 0.12);
+    --shelf-wood: #B3844F;
+    --shelf-wood-dark: #8c6234;
+    --shelf-highlight: #d8ad78;
+    --shelf-shadow: rgba(43, 33, 24, 0.24);
+    --reader-backdrop: radial-gradient(circle at 50% 45%, #3a2b1e 0%, #1d1610 100%);
+    --font-spine: "Noto Serif", "Literata", "Times New Roman", serif;
+    --font-serif: "Literata", "Noto Serif", "Times New Roman", serif;
+    --reader-font: "Literata", "Noto Serif", "Times New Roman", serif;
+    --font-sans: "Be Vietnam Pro", "Segoe UI", Roboto, system-ui, sans-serif;
+    --reader-size: 18px;
+    --reader-lh: 1.78;
+  }
+
+  /* Giao diện UI chung (Chế độ Tối) */
+  html[data-ui-theme="dark"] {
+    --bg: #151413;
+    --bg-grad: radial-gradient(circle at 50% 10%, #211f1c 0%, #121110 100%);
+    --surface: #201e1b;
+    --surface-2: #2b2824;
+    --fg: #e8e2d8;
+    --fg-muted: #9c9387;
+    --line: #34302b;
+    --accent: #d8955c;
+    --accent-hover: #e5aa77;
+    --accent-soft: rgba(216, 149, 92, 0.15);
+    --shelf-wood: #4a3520;
+    --shelf-wood-dark: #2c1e11;
+    --shelf-highlight: #694c2f;
+    --shelf-shadow: rgba(0, 0, 0, 0.65);
+    --reader-backdrop: radial-gradient(circle at 50% 45%, #1e1b18 0%, #0d0c0b 100%);
+  }
+
+  /* Màu Trang Giấy Sách (Độc lập hoàn toàn với màu nền UI bên ngoài) */
+  :root,
+  html[data-paper="warm"] {
+    --paper: #fdfaf3;
+    --paper-edge: #e4dac9;
+    --paper-text: #261e17;
+    --paper-muted: #78695a;
+    --paper-line: #e3d8c6;
+    --paper-accent: #9c5628;
+    --spine-shadow: rgba(35, 25, 15, 0.2);
+  }
+  html[data-paper="sepia"] {
+    --paper: #f3e6ce;
+    --paper-edge: #d5c2a1;
+    --paper-text: #382a1d;
+    --paper-muted: #7a644e;
+    --paper-line: #d6c3a3;
+    --paper-accent: #8c481e;
+    --spine-shadow: rgba(50, 35, 15, 0.25);
+  }
+  html[data-paper="night"] {
+    --paper: #211f1c;
+    --paper-edge: #35312c;
+    --paper-text: #dfd8cd;
+    --paper-muted: #948b7f;
+    --paper-line: #36322d;
+    --paper-accent: #d8955c;
+    --spine-shadow: rgba(0, 0, 0, 0.58);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; min-height: 100vh; background: var(--bg); background-image: var(--bg-grad); color: var(--fg); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+
+  /* ================= HEADER KỆ SÁCH ================= */
+  .app-header {
+    position: sticky; top: 0; z-index: 30;
+    backdrop-filter: blur(12px);
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    border-bottom: 1px solid var(--line);
+    padding: 14px 24px;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand-logo {
+    width: 38px; height: 38px; border-radius: 10px;
+    background: var(--accent); color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--font-serif); font-weight: 700; font-size: 20px;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.15);
+  }
+  .brand-title { font-family: var(--font-serif); font-size: 20px; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
+  .brand-sub { font-size: 12.5px; color: var(--fg-muted); display: block; }
+
+  .header-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .search-wrap { position: relative; }
+  .search-input {
+    padding: 8px 14px 8px 34px; border-radius: 99px;
+    border: 1px solid var(--line); background: var(--surface);
+    width: 230px; font-size: 14px; transition: all 0.2s;
+  }
+  .search-input:focus { outline: none; border-color: var(--accent); width: 260px; box-shadow: 0 0 0 3px var(--accent-soft); }
+  .search-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--fg-muted); font-size: 14px; pointer-events: none; }
+
+  .pill-group { display: inline-flex; background: var(--surface-2); padding: 3px; border-radius: 99px; border: 1px solid var(--line); }
+  .pill-btn {
+    border: none; background: transparent; padding: 5px 12px; border-radius: 99px;
+    font-size: 13px; font-weight: 500; color: var(--fg-muted); transition: all 0.18s;
+  }
+  .pill-btn.active { background: var(--surface); color: var(--fg); box-shadow: 0 1px 4px rgba(0,0,0,0.1); }

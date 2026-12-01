@@ -1,0 +1,374 @@
+/* Trình đọc sách lật trang 3D, uốn cong giấy & bộ đếm giờ đọc */
+/* ================= MÀN HÌNH ĐỌC SÁCH LẬT TRANG 3D ================= */
+  #readerView {
+    position: fixed; inset: 0; z-index: 50;
+    background: #1d1610;
+    background-image: var(--reader-backdrop);
+    display: none; flex-direction: column;
+    overflow: hidden;
+  }
+  #readerView.open { display: flex; }
+
+  /* Thanh công cụ trên cùng của trình đọc */
+  .reader-topbar {
+    height: 54px; padding: 0 18px;
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    flex-shrink: 0; z-index: 10;
+  }
+  .reader-top-left, .reader-top-right { display: flex; align-items: center; gap: 8px; }
+  .reader-book-info { display: flex; flex-direction: column; min-width: 0; }
+  .reader-book-title { font-family: var(--font-serif); font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .reader-chapter-title { font-size: 12px; color: var(--fg-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .icon-btn {
+    border: 1px solid var(--line); background: var(--surface);
+    height: 36px; padding: 0 12px; border-radius: 8px;
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 13px; font-weight: 500; transition: all 0.15s;
+  }
+  .icon-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .icon-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* Bàn đọc sách 3D ở giữa (chừa dải gọn dưới chân sách cho Khay Cọ & Bút) */
+  .reader-stage {
+    flex: 1; position: relative;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px;
+    padding: 12px 24px 8px;
+    overflow: hidden;
+    perspective: 2400px;
+  }
+
+  /* Khung cuốn sách mở */
+  .flipbook-frame {
+    position: relative;
+    width: min(1080px, 94vw);
+    height: min(650px, calc(100vh - 182px));
+    transform-style: preserve-3d;
+    display: flex;
+    border-radius: 10px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28), 0 4px 16px rgba(0,0,0,0.14);
+    background: var(--paper-edge);
+    padding: 6px;
+    user-select: none;
+  }
+  /* Hiệu ứng bìa da cứng bọc ngoài mép sách */
+  .flipbook-frame::before {
+    content: ""; position: absolute; inset: -4px; border-radius: 12px; z-index: -1;
+    background: linear-gradient(90deg, #53331c 0%, #6d462b 50%, #53331c 100%);
+    box-shadow: 0 12px 32px rgba(0,0,0,0.35);
+  }
+
+  /* Chế độ 1 trang trên màn hình hẹp hoặc khi người dùng chọn */
+  .flipbook-frame.single-mode {
+    width: min(560px, 95vw);
+  }
+
+  /* Hai nửa trang tĩnh (Trái & Phải) */
+  .page-half {
+    flex: 1; height: 100%; position: relative;
+    background: var(--paper); color: var(--paper-text);
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: 32px 38px 24px;
+    overflow: hidden;
+  }
+  .page-left {
+    border-radius: 6px 0 0 6px;
+    border-right: 1px solid var(--line);
+    box-shadow: inset -24px 0 36px -12px var(--spine-shadow), -3px 0 0 var(--paper-edge);
+  }
+  .page-right {
+    border-radius: 0 6px 6px 0;
+    box-shadow: inset 24px 0 36px -12px var(--spine-shadow), 3px 0 0 var(--paper-edge);
+  }
+  .flipbook-frame.single-mode .page-left { display: none; }
+  .flipbook-frame.single-mode .page-right {
+    border-radius: 6px;
+    box-shadow: inset 14px 0 24px -10px var(--spine-shadow);
+  }
+
+  /* Dây ruy-băng đánh dấu trang: nằm gọn trên đầu trang giấy bên phải, cao hơn vùng lật mép (z-index: 30) */
+  .bookmark-ribbon {
+    appearance: none;
+    -webkit-appearance: none;
+    border: none;
+    padding: 0;
+    position: absolute;
+    top: 6px;
+    right: 36px;
+    width: 26px;
+    height: 36px;
+    z-index: 30;
+    background: linear-gradient(180deg, #b83227 0%, #d94134 100%);
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
+    opacity: 0.42;
+    transition: height 0.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s, filter 0.2s;
+    cursor: pointer;
+    filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.22));
+  }
+  .bookmark-ribbon:hover {
+    opacity: 0.85;
+    height: 44px;
+  }
+  .bookmark-ribbon.saved {
+    height: 54px;
+    opacity: 1;
+    background: linear-gradient(180deg, #a82318 0%, #e03b2d 100%);
+    filter: drop-shadow(0 5px 8px rgba(180, 30, 20, 0.38));
+  }
+
+  /* Đầu trang & chân trang trên giấy (dùng màu riêng của giấy, không trộn với UI) */
+  .page-running-head {
+    font-size: 11.5px; color: var(--paper-muted); letter-spacing: 0.04em; text-transform: uppercase;
+    border-bottom: 1px solid var(--paper-line);
+    padding-bottom: 8px; margin-bottom: 14px;
+    display: flex; justify-content: space-between; gap: 10px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0;
+  }
+  .page-content {
+    flex: 1; overflow: hidden;
+    font-family: var(--reader-font, var(--font-serif));
+    font-size: var(--reader-size);
+    line-height: var(--reader-lh);
+    text-align: justify;
+  }
+  .page-content h2.chapter-heading {
+    font-size: 1.35em; line-height: 1.35; margin: 0.2em 0 0.85em;
+    color: var(--paper-accent); text-align: left; font-weight: 700;
+  }
+  .page-content p {
+    margin: 0 0 0.85em;
+    text-indent: 1.4em;
+  }
+  .page-content p.no-indent { text-indent: 0; }
+
+  .page-footer {
+    padding-top: 10px; margin-top: 8px;
+    border-top: 1px solid var(--paper-line);
+    font-size: 12px; color: var(--paper-muted);
+    display: flex; justify-content: space-between; align-items: center; flex-shrink: 0;
+  }
+
+  /* ================= TỜ GIẤY XOAY & UỐN CONG 3D (REALISTIC PAGE CURL & DRAG) ================= */
+  .flipbook-frame {
+    --flip-progress: 0; /* 0 -> 1 theo góc lật */
+    --curl-sin: 0;      /* sin(progress * pi) đạt đỉnh 1 ở góc 90 độ */
+  }
+
+  /* Bóng đổ của tờ giấy đang lật phủ xuống trang bên dưới */
+  .under-page-shadow {
+    position: absolute; top: 6px; bottom: 6px; left: 6px; right: 6px;
+    pointer-events: none; z-index: 16; opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .flipbook-frame.is-flipping .under-page-shadow {
+    opacity: 1;
+  }
+
+  .flip-leaf {
+    position: absolute; top: 6px; bottom: 6px;
+    width: calc(50% - 6px);
+    right: 6px;
+    transform-origin: left center;
+    transform-style: preserve-3d;
+    z-index: 22;
+    pointer-events: none;
+    display: none;
+    will-change: transform;
+  }
+  /* Khi ở chế độ 1 trang, tờ giấy xoay toàn khung từ lề trái */
+  .flipbook-frame.single-mode .flip-leaf {
+    width: calc(100% - 12px);
+    left: 6px; right: 6px;
+    transform-origin: left center;
+  }
+
+  .flip-leaf.active { display: block; }
+
+  .leaf-face {
+    position: absolute; inset: 0;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    background: var(--paper); color: var(--paper-text);
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: 32px 38px 24px;
+    overflow: hidden;
+  }
+  .leaf-front {
+    border-radius: 0 6px 6px 0;
+    box-shadow:
+      inset 26px 0 40px -12px var(--spine-shadow),
+      calc(-18px * var(--curl-sin)) calc(10px * var(--curl-sin)) calc(34px * var(--curl-sin) + 6px) rgba(0, 0, 0, 0.28);
+  }
+  .leaf-back {
+    border-radius: 6px 0 0 6px;
+    transform: rotateY(180deg);
+    box-shadow:
+      inset -26px 0 40px -12px var(--spine-shadow),
+      calc(18px * var(--curl-sin)) calc(10px * var(--curl-sin)) calc(34px * var(--curl-sin) + 6px) rgba(0, 0, 0, 0.28);
+  }
+  .flipbook-frame.single-mode .leaf-front,
+  .flipbook-frame.single-mode .leaf-back {
+    border-radius: 6px;
+  }
+
+  /* Vệt sáng bóng trụ giấy uốn cong (Specular Cylindrical Highlight & Crease) */
+  .leaf-lighting {
+    position: absolute; inset: 0; pointer-events: none; z-index: 5;
+    opacity: var(--curl-sin);
+  }
+  .leaf-front .leaf-lighting {
+    background: linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.24) 0%,
+      rgba(0, 0, 0, 0.06) 18%,
+      rgba(255, 255, 255, 0.38) 52%,
+      rgba(0, 0, 0, 0.14) 88%,
+      rgba(0, 0, 0, 0.28) 100%
+    );
+  }
+  .leaf-back .leaf-lighting {
+    background: linear-gradient(
+      270deg,
+      rgba(0, 0, 0, 0.24) 0%,
+      rgba(0, 0, 0, 0.06) 18%,
+      rgba(255, 255, 255, 0.38) 52%,
+      rgba(0, 0, 0, 0.14) 88%,
+      rgba(0, 0, 0, 0.28) 100%
+    );
+  }
+
+  /* Hiệu ứng quăn mép góc trang sách (Interactive Corner Peel Hint) */
+  .corner-peel {
+    position: absolute; width: 46px; height: 46px; z-index: 18;
+    pointer-events: none;
+    transition: width 0.25s cubic-bezier(0.22, 1, 0.36, 1), height 0.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s;
+    opacity: 0;
+  }
+  .corner-peel-br {
+    right: 6px; bottom: 6px;
+    background: linear-gradient(315deg, var(--paper-edge) 0%, var(--paper-edge) 46%, rgba(255,255,255,0.9) 50%, var(--paper) 54%, transparent 56%);
+    box-shadow: -4px -4px 10px rgba(0, 0, 0, 0.15);
+    border-radius: 6px 0 6px 0;
+  }
+  .corner-peel-bl {
+    left: 6px; bottom: 6px;
+    background: linear-gradient(45deg, var(--paper-edge) 0%, var(--paper-edge) 46%, rgba(255,255,255,0.9) 50%, var(--paper) 54%, transparent 56%);
+    box-shadow: 4px -4px 10px rgba(0, 0, 0, 0.15);
+    border-radius: 0 6px 0 6px;
+  }
+  .flipbook-frame:not(.is-flipping) .page-edge-next:hover ~ .corner-peel-br {
+    opacity: 1; width: 64px; height: 64px;
+  }
+  .flipbook-frame:not(.is-flipping):not(.single-mode) .page-edge-prev:hover ~ .corner-peel-bl {
+    opacity: 1; width: 64px; height: 64px;
+  }
+
+  /* Vùng nắm kéo & bấm lật trang ở 2 mép sách */
+  .page-edge-zone {
+    position: absolute; top: 0; bottom: 0; width: 16%; z-index: 19;
+    cursor: grab; display: flex; align-items: center;
+    touch-action: pan-y;
+  }
+  .page-edge-zone:active { cursor: grabbing; }
+  .page-edge-prev { left: 0; justify-content: flex-start; padding-left: 10px; }
+  .page-edge-next { right: 0; justify-content: flex-end; padding-right: 10px; }
+  .edge-hint {
+    width: 34px; height: 34px; border-radius: 99px;
+    background: color-mix(in srgb, var(--surface) 82%, transparent);
+    border: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; transition: opacity 0.2s, transform 0.2s;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+    pointer-events: none;
+  }
+  .page-edge-zone:hover .edge-hint { opacity: 1; }
+
+  /* Chế độ Cuộn dọc (Scroll Mode) cho ai muốn đọc lướt */
+  .scroll-reader-box {
+    display: none; width: min(760px, 94vw); height: calc(100vh - 182px);
+    background: var(--paper); color: var(--paper-text);
+    border-radius: 10px; padding: 36px 44px; overflow-y: auto;
+    box-shadow: 0 16px 48px rgba(0,0,0,0.2);
+    font-family: var(--reader-font, var(--font-serif)); font-size: var(--reader-size); line-height: var(--reader-lh);
+  }
+  .scroll-reader-box h2 { color: var(--accent); margin-top: 0; }
+  .scroll-reader-box p { margin: 0 0 1em; text-indent: 1.4em; text-align: justify; }
+  #readerView.scroll-mode .flipbook-frame { display: none; }
+  #readerView.scroll-mode .scroll-reader-box { display: block; }
+
+  /* Thanh điều khiển dưới chân trình đọc */
+  .reader-bottombar {
+    height: 52px; padding: 0 20px;
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    border-top: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    flex-shrink: 0; z-index: 10;
+  }
+  .nav-group { display: flex; align-items: center; gap: 8px; }
+  .progress-wrap { flex: 1; max-width: 420px; display: flex; align-items: center; gap: 12px; font-size: 12.5px; color: var(--fg-muted); }
+  .progress-track { flex: 1; height: 6px; background: var(--surface-2); border-radius: 99px; overflow: hidden; border: 1px solid var(--line); }
+  .progress-fill { height: 100%; background: var(--accent); width: 0%; transition: width 0.25s; }
+
+  /* ================= NGĂN KÉO MỤC LỤC & DẤU TRANG ================= */
+  .drawer-backdrop {
+    position: fixed; inset: 0; z-index: 60;
+    background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(2px);
+    display: none;
+  }
+  .drawer-backdrop.open { display: block; }
+  .drawer-panel {
+    position: fixed; top: 0; bottom: 0; left: 0; z-index: 65;
+    width: min(360px, 88vw);
+    background: var(--surface); border-right: 1px solid var(--line);
+    transform: translateX(-102%);
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    display: flex; flex-direction: column;
+    box-shadow: 12px 0 36px rgba(0,0,0,0.25);
+  }
+  .drawer-panel.open { transform: translateX(0); }
+  .drawer-header {
+    padding: 14px 16px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .drawer-tabs { display: flex; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+  .drawer-tab {
+    flex: 1; padding: 10px; border: none; background: transparent;
+    font-weight: 600; font-size: 13.5px; color: var(--fg-muted);
+    border-bottom: 2px solid transparent;
+  }
+  .drawer-tab.active { color: var(--accent); border-bottom-color: var(--accent); background: var(--surface); }
+  .drawer-list { flex: 1; overflow-y: auto; padding: 8px; }
+  .toc-item {
+    width: 100%; text-align: left; border: none; background: transparent;
+    padding: 10px 12px; border-radius: 8px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    font-size: 14px; transition: background 0.15s;
+  }
+  .toc-item:hover { background: var(--surface-2); }
+  .toc-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .toc-num { font-size: 12px; color: var(--fg-muted); min-width: 24px; }
+
+  /* Hộp đo kích thước ẩn để chia trang chính xác */
+  #pageMeasurer {
+    position: fixed; left: -9999px; top: 0; visibility: hidden; pointer-events: none;
+    font-family: var(--reader-font, var(--font-serif));
+    font-size: var(--reader-size);
+    line-height: var(--reader-lh);
+    text-align: justify;
+  }
+  #pageMeasurer h2.chapter-heading { font-size: 1.35em; line-height: 1.35; margin: 0.2em 0 0.85em; font-weight: 700; }
+  #pageMeasurer p { margin: 0 0 0.85em; text-indent: 1.4em; }
+
+  @media (max-width: 899px) {
+    .app-header { padding: 12px 16px; }
+    .search-input { width: 160px; }
+    .search-input:focus { width: 190px; }
+    .reader-stage { padding: 10px 10px; }
+    .page-half, .leaf-face { padding: 22px 22px 18px; }
+    .scroll-reader-box { padding: 22px 20px; }
+    .hide-mobile { display: none !important; }
+  }
