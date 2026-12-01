@@ -7,6 +7,9 @@ export type HighlightColor = "yellow" | "green" | "pink" | "blue";
 export type InkColorKey = "ink-brown" | "ink-blue" | "ink-red" | "ink-black";
 export type AnnotationTool = "highlight" | "pen" | "textnote" | "eraser" | null;
 export type DrawerModeKey = "toc" | "bookmarks" | "notes";
+export type BookKind = "text" | "illustrated" | "comic";
+export type PdfImportMode = "auto-text" | "illustrated" | "comic";
+export type ComicQualityPreset = "eco" | "balanced" | "hd";
 export type MainTabKey = "shelf" | "mybooks" | "feedback" | "admin";
 export type AdminSectionKey = "overview" | "catalog" | "moderation" | "users" | "feedbacks" | "library";
 export type ShelfFilterKey = "all" | "library" | "reading" | "bookmarked";
@@ -15,14 +18,19 @@ export type UserStatus = "pending" | "approved" | "blocked";
 export type BookStatus = "pending" | "approved" | "rejected";
 
 export interface BookContentData {
+  kind?: BookKind;
+  coverUrl?: string;
   texts: Record<string, string>;
   titles: Record<string, string>;
+  // Ánh xạ mã ảnh (ví dụ "img-001") sang URL CDN ngoài, đường dẫn Supabase Storage ("storage:...") hoặc DataURL cục bộ
+  images?: Record<string, string>;
 }
 
 export interface BookItem {
   id: number | string;
   rawId?: string;
   owner_id?: string;
+  kind?: BookKind;
   title: string;
   author: string;
   year?: string;
@@ -161,12 +169,21 @@ export interface UserBookRecord {
   bookData?: BookContentData;
 }
 
+export interface PendingUploadBoneImage {
+  key: string;
+  fileName: string;
+  blob: Blob;
+  dataUrlPreview?: string;
+}
+
 export interface PendingUploadPayload {
+  kind: BookKind;
   chaptersCount: number;
   chars: number;
   sizeBytes: number;
   bookJson: BookContentData;
   jsonStr: string;
+  imageBlobs?: PendingUploadBoneImage[];
 }
 
 export interface FeedbackItem {
@@ -191,8 +208,9 @@ export interface PresenceEntry {
 }
 
 export interface PageBlock {
-  type: "h2" | "p";
+  type: "h2" | "p" | "img";
   text: string;
+  imgRef?: string;
   noIndent?: boolean;
   charStart?: number;
   charEnd?: number;

@@ -7,13 +7,21 @@ import {
   switchAdminSection
 } from "./admin";
 import {
+  loadGithubDataRepoConfig,
+  saveGithubDataRepoConfig
+} from "./comic";
+import {
   DEFAULT_RESET_PASSWORD,
   INTERNAL_AUTH_DOMAIN,
   LEGACY_AUTH_DOMAIN,
   WEB_CONFIG
 } from "./config";
 import {
-  handleSelectedBookFile,
+  handleClearGithubDataConfig,
+  handleExportPendingComicZip,
+  handleSaveGithubDataConfig,
+  handleScanGithubComic,
+  handleSelectedBookFiles,
   loadMyFeedbacks,
   loadSupabaseBooksAndProgress,
   markFeedbackRepliesSeen,
@@ -21,6 +29,9 @@ import {
   renderMyFeedbacks,
   submitPendingUserBook,
   submitUserFeedback,
+  switchUploadSourceTab,
+  syncGithubDataStorageBarUI,
+  toggleGithubDataConfigDrawer,
   updateAdminBadgeCount,
   updateUserFeedbackBadge
 } from "./feedback";
@@ -173,6 +184,7 @@ export async function refreshAuthSession(): Promise<void> {
   $("adminView").classList.toggle("open", adminRole && appState.currentTab === "admin");
 
   await loadSupabaseBooksAndProgress();
+  syncGithubDataStorageBarUI();
   if (!adminRole) {
     await loadMyFeedbacks();
   }
@@ -261,7 +273,10 @@ export function switchMainTab(rawTab: MainTabKey): void {
   $("adminView").classList.toggle("open", tab === "admin");
 
   if (tab === "shelf") renderBookshelf();
-  if (tab === "mybooks") renderMyBooksList();
+  if (tab === "mybooks") {
+    syncGithubDataStorageBarUI();
+    renderMyBooksList();
+  }
   if (tab === "feedback") {
     markFeedbackRepliesSeen();
     renderMyFeedbacks();
@@ -466,19 +481,53 @@ export function bindStep4Events(): void {
     };
   }
 
+  const btnTabFile = $opt("btnUploadTabFile");
+  if (btnTabFile) btnTabFile.onclick = () => switchUploadSourceTab("file");
+  const btnTabGh = $opt("btnUploadTabGithub");
+  if (btnTabGh) btnTabGh.onclick = () => switchUploadSourceTab("github");
+  const btnScanGh = $opt("btnScanGithubComic");
+  if (btnScanGh) {
+    btnScanGh.onclick = () => {
+      void handleScanGithubComic();
+    };
+  }
+
+  const btnToggleGhCfg = $opt("btnToggleGhConfig");
+  if (btnToggleGhCfg) btnToggleGhCfg.onclick = toggleGithubDataConfigDrawer;
+  const btnSaveGhCfg = $opt("btnSaveGhConfig");
+  if (btnSaveGhCfg) {
+    btnSaveGhCfg.onclick = () => {
+      void handleSaveGithubDataConfig();
+    };
+  }
+  const btnClearGhCfg = $opt("btnClearGhConfig");
+  if (btnClearGhCfg) btnClearGhCfg.onclick = handleClearGithubDataConfig;
+  const chkAutoGh = $opt("chkAutoPushGithub") as HTMLInputElement | null;
+  if (chkAutoGh) {
+    chkAutoGh.onchange = () => {
+      const cur = loadGithubDataRepoConfig();
+      saveGithubDataRepoConfig({ ...cur, enabled: chkAutoGh.checked });
+      syncGithubDataStorageBarUI();
+    };
+  }
+  syncGithubDataStorageBarUI();
+
   const dropzone = $("pdfDropzone");
   const fileIn = $input("bookFileInput");
   dropzone.onclick = () => fileIn.click();
   fileIn.onchange = () => {
-    if (fileIn.files && fileIn.files[0]) void handleSelectedBookFile(fileIn.files[0]);
+    if (fileIn.files && fileIn.files.length > 0) {
+      void handleSelectedBookFiles(fileIn.files);
+      fileIn.value = "";
+    }
   };
   dropzone.addEventListener("dragover", (e) => {
     e.preventDefault();
   });
   dropzone.addEventListener("drop", (e) => {
     e.preventDefault();
-    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
-      void handleSelectedBookFile(e.dataTransfer.files[0]);
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      void handleSelectedBookFiles(e.dataTransfer.files);
     }
   });
 
@@ -486,6 +535,12 @@ export function bindStep4Events(): void {
     appState.pendingUploadData = null;
     $("uploadPreviewBox").style.display = "none";
   };
+  const btnExportZip = $opt("btnExportWebpZip");
+  if (btnExportZip) {
+    btnExportZip.onclick = () => {
+      void handleExportPendingComicZip();
+    };
+  }
   $("btnSubmitBook").onclick = () => {
     void submitPendingUserBook();
   };

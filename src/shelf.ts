@@ -400,7 +400,13 @@ export function renderShelfRightRail(filteredItems: SpecBookItem[]): void {
 
     const typeChip = document.createElement("span");
     typeChip.className = "spotlight-chip" + (item.isDemo ? "" : " real");
-    typeChip.textContent = item.isDemo ? "Sách mẫu UI" : "Sẵn sàng đọc 3D";
+    typeChip.textContent = item.isDemo
+      ? "Sách mẫu UI"
+      : item.realBook?.kind === "comic"
+        ? "🎨 Truyện tranh"
+        : item.realBook?.kind === "illustrated"
+          ? "🖼 Sách minh họa"
+          : "Sẵn sàng đọc 3D";
 
     const chapChip = document.createElement("span");
     chapChip.className = "spotlight-chip";
@@ -831,6 +837,12 @@ export function createBookCard(item: SpecBookItem): HTMLButtonElement {
   }
 
   if (item.realBook) {
+    if (item.realBook.kind === "comic") {
+      const cBadge = document.createElement("span");
+      cBadge.className = "spine-comic-badge";
+      cBadge.textContent = "TRUYỆN";
+      thumbBox.append(cBadge);
+    }
     const key = String(item.realBook.id);
     const prog = appState.prefs.progress && appState.prefs.progress[key];
     if (prog) {

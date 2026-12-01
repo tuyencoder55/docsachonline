@@ -10,6 +10,15 @@ import {
   updateAnnotationCountersUI
 } from "./annotations";
 import {
+  bindComicLightboxEvents,
+  closeImageLightbox,
+  detectBookKindFromData,
+  hydrateReaderImageElement,
+  openImageLightbox,
+  parseImgToken,
+  prefetchComicImages
+} from "./comic";
+import {
   bindInteractiveInkCanvas,
   renderInkCanvasForPage
 } from "./ink";
@@ -103,11 +112,21 @@ export async function openBook(b: BookItem): Promise<void> {
   startReadingTimer();
 
   try {
-    const { texts, titles } = await loadBookScript(b);
+    const loadedData = await loadBookScript(b);
+    const { texts, titles } = loadedData;
+    const detectedKind = detectBookKindFromData(loadedData);
+    b.kind = detectedKind;
     appState.activeTexts = texts;
     appState.activeTitles = titles;
     appState.totalChapters = Math.max(1, Object.keys(texts).length);
     $("tocCount").textContent = String(Object.keys(texts).length);
+
+    // Nếu là Truyện tranh / Manga trên điện thoại, tự bật chế độ Cuộn Webtoon sắc nét (vẫn bấm đổi sang Lật 3D được ngay)
+    if (detectedKind === "comic" && window.innerWidth < 768) {
+      appState.prefs.scrollMode = true;
+      $("readerView").classList.add("scroll-mode");
+    }
+    updateModeButtons();
 
     const saved = (appState.prefs.progress && appState.prefs.progress[String(b.id)]) || {
       chapter: 1,
@@ -125,6 +144,7 @@ export function closeReader(): void {
   toggleTypographyPopover(false);
   setPenTrayOpen(false);
   closeNoteEditorModal();
+  closeImageLightbox();
   appState.pulledBookId = null;
   document.body.style.overflow = "";
   $("readerView").classList.remove("open");
@@ -162,9 +182,12 @@ export function paginateCurrentChapter(): void {
     return el;
   };
 
+  const isComicBook = appState.activeBook?.kind === "comic";
   const headBlock: PageBlock = { type: "h2", text: chapTitle, charStart: -1, charEnd: -1 };
-  appendBlockToMeasurer(headBlock);
-  curBlocks.push(headBlock);
+  if (!isComicBook) {
+    appendBlockToMeasurer(headBlock);
+    curBlocks.push(headBlock);
+  }
 
   let paraBaseOffset = 0;
 
@@ -173,6 +196,27 @@ export function paginateCurrentChapter(): void {
     const pStart = paraBaseOffset;
     const pEnd = pStart + pText.length;
     paraBaseOffset = pEnd + 2;
+
+    const imgRef = parseImgToken(pText);
+    if (imgRef) {
+      // Mỗi trang truyện tranh hoặc tranh minh họa lớn được đặt trọn vẹn trên 1 mặt trang giấy 3D
+      if (curBlocks.length > 0 && !(curBlocks.length === 1 && curBlocks[0].type === "h2")) {
+        pages.push(curBlocks);
+        measurer.textContent = "";
+        curBlocks = [];
+      }
+      curBlocks.push({
+        type: "img",
+        text: "",
+        imgRef,
+        charStart: pStart,
+        charEnd: pEnd
+      });
+      pages.push(curBlocks);
+      measurer.textContent = "";
+      curBlocks = [];
+      continue;
+    }
 
     const block: PageBlock = {
       type: "p",
@@ -272,12 +316,38 @@ export function paginateCurrentChapter(): void {
 
 export function renderPageBlocks(container: HTMLElement, blocks: PageBlock[] | undefined): void {
   container.textContent = "";
+  const isFullComicPage = Boolean(blocks && blocks.length === 1 && blocks[0].type === "img");
+  container.classList.toggle("is-comic-page", isFullComicPage);
   if (!blocks || !blocks.length) return;
+
   const chapterAnns = appState.activeBook
     ? getChapterAnnotations(appState.activeBook.id, appState.currentChapter)
     : [];
 
   blocks.forEach((b) => {
+    if (b.type === "img" && b.imgRef) {
+      const wrap = document.createElement("div");
+      wrap.className = "reader-illustration-wrap";
+      const img = document.createElement("img");
+      img.className = "reader-illustration-img";
+      hydrateReaderImageElement(img, b.imgRef);
+
+      const zoomBtn = document.createElement("button");
+      zoomBtn.type = "button";
+      zoomBtn.className = "img-zoom-pill-btn";
+      zoomBtn.textContent = "🔍 Phóng to";
+      zoomBtn.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+      zoomBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        const realSrc = img.dataset.loadedSrc || "";
+        if (realSrc) openImageLightbox(realSrc);
+      };
+
+      wrap.append(img, zoomBtn);
+      container.append(wrap);
+      return;
+    }
+
     const el = document.createElement(b.type === "h2" ? "h2" : "p");
     if (b.type === "h2") {
       el.className = "chapter-heading";
@@ -389,6 +459,15 @@ export function renderCurrentSpread(): void {
   }
 
   const step = single ? 1 : 2;
+  // Tải ngầm trước 4 trang tranh kế tiếp để lật trang 3D tức thì không trễ
+  const upcomingImgKeys: string[] = [];
+  for (let p = curIdx + step; p < Math.min(totalP, curIdx + step + 4); p++) {
+    for (const blk of appState.chapterPages[p] || []) {
+      if (blk.type === "img" && blk.imgRef) upcomingImgKeys.push(blk.imgRef);
+    }
+  }
+  if (upcomingImgKeys.length) prefetchComicImages(upcomingImgKeys);
+
   const shownEnd = Math.min(totalP, curIdx + step);
   const compactMobile = window.innerWidth < 640;
   $("pageCounterText").textContent = compactMobile
@@ -412,8 +491,92 @@ export function renderCurrentSpread(): void {
 export function renderScrollReader(): void {
   const box = $("scrollReaderBox");
   box.textContent = "";
+  const isComic = appState.activeBook?.kind === "comic";
+  box.classList.toggle("comic-webtoon-mode", isComic);
+
   const chapTitle =
     appState.activeTitles[String(appState.currentChapter)] || `Chương ${appState.currentChapter}`;
+  const raw = appState.activeTexts[String(appState.currentChapter)] || "";
+
+  if (isComic) {
+    // Thanh thu phóng nhanh cho chế độ cuộn Webtoon / Manga
+    const zoomBar = document.createElement("div");
+    zoomBar.className = "webtoon-zoom-bar";
+    const zoomInner = document.createElement("div");
+    zoomInner.className = "webtoon-zoom-inner";
+
+    const btnZOut = document.createElement("button");
+    btnZOut.type = "button";
+    btnZOut.className = "webtoon-zoom-btn";
+    btnZOut.textContent = "−";
+    const lblZoom = document.createElement("span");
+    lblZoom.textContent = `${chapTitle} · Khổ ${appState.comicZoomPct}%`;
+    const btnZIn = document.createElement("button");
+    btnZIn.type = "button";
+    btnZIn.className = "webtoon-zoom-btn";
+    btnZIn.textContent = "+";
+
+    const flow = document.createElement("div");
+    flow.className = "webtoon-pages-flow";
+    flow.style.setProperty("--comic-zoom-width", `${appState.comicZoomPct}%`);
+
+    const applyComicZoom = (delta: number) => {
+      appState.comicZoomPct = Math.min(100, Math.max(55, appState.comicZoomPct + delta));
+      flow.style.setProperty("--comic-zoom-width", `${appState.comicZoomPct}%`);
+      lblZoom.textContent = `${chapTitle} · Khổ ${appState.comicZoomPct}%`;
+    };
+    btnZOut.onclick = () => applyComicZoom(-15);
+    btnZIn.onclick = () => applyComicZoom(15);
+
+    zoomInner.append(btnZOut, lblZoom, btnZIn);
+    zoomBar.append(zoomInner);
+    box.append(zoomBar);
+
+    raw
+      .split("\n\n")
+      .map((para) => para.trim())
+      .filter(Boolean)
+      .forEach((para) => {
+        const imgRef = parseImgToken(para);
+        if (!imgRef) return;
+        const img = document.createElement("img");
+        img.className = "webtoon-page-img";
+        hydrateReaderImageElement(img, imgRef);
+        img.onclick = () => {
+          const realSrc = img.dataset.loadedSrc || "";
+          if (realSrc) openImageLightbox(realSrc);
+        };
+        flow.append(img);
+      });
+
+    box.append(flow);
+
+    if (appState.totalChapters > 1) {
+      const endNav = document.createElement("div");
+      endNav.className = "webtoon-end-nav";
+      if (appState.currentChapter > 1) {
+        const prevBtn = document.createElement("button");
+        prevBtn.type = "button";
+        prevBtn.className = "icon-btn";
+        prevBtn.textContent = "« Chương trước";
+        prevBtn.onclick = () => openChapter(appState.currentChapter - 1, 0);
+        endNav.append(prevBtn);
+      }
+      if (appState.currentChapter < appState.totalChapters) {
+        const nextBtn = document.createElement("button");
+        nextBtn.type = "button";
+        nextBtn.className = "btn-primary";
+        nextBtn.textContent = "Đọc chương tiếp theo »";
+        nextBtn.onclick = () => openChapter(appState.currentChapter + 1, 0);
+        endNav.append(nextBtn);
+      }
+      box.append(endNav);
+    }
+
+    box.scrollTop = 0;
+    return;
+  }
+
   const h2 = document.createElement("h2");
   h2.textContent = chapTitle;
   box.append(h2);
@@ -422,17 +585,34 @@ export function renderScrollReader(): void {
     ? getChapterAnnotations(appState.activeBook.id, appState.currentChapter)
     : [];
 
-  const raw = appState.activeTexts[String(appState.currentChapter)] || "";
   let paraOffset = 0;
   raw
     .split("\n\n")
     .map((para) => para.trim())
     .filter(Boolean)
     .forEach((para) => {
-      const p = document.createElement("p");
       const pStart = paraOffset;
       const pEnd = pStart + para.length;
       paraOffset = pEnd + 2;
+
+      const imgRef = parseImgToken(para);
+      if (imgRef) {
+        const wrap = document.createElement("div");
+        wrap.className = "reader-illustration-wrap";
+        wrap.style.margin = "16px 0";
+        const img = document.createElement("img");
+        img.className = "reader-illustration-img";
+        hydrateReaderImageElement(img, imgRef);
+        img.onclick = () => {
+          const realSrc = img.dataset.loadedSrc || "";
+          if (realSrc) openImageLightbox(realSrc);
+        };
+        wrap.append(img);
+        box.append(wrap);
+        return;
+      }
+
+      const p = document.createElement("p");
       renderParagraphWithAnnotations(p, para, pStart, pEnd, chapterAnns);
       box.append(p);
     });
@@ -900,7 +1080,13 @@ export function renderDrawerList(): void {
 
 export function updateModeButtons(): void {
   $("btnToggleSpread").textContent = appState.prefs.forceSingle ? "1 Trang" : "2 Trang";
-  $("btnToggleMode").textContent = appState.prefs.scrollMode ? "Cuộn dọc" : "Lật 3D";
+  const isScrollActive = $("readerView").classList.contains("scroll-mode");
+  const isComic = appState.activeBook?.kind === "comic";
+  $("btnToggleMode").textContent = isScrollActive
+    ? isComic
+      ? "Cuộn Webtoon"
+      : "Cuộn dọc"
+    : "Lật 3D";
 }
 
 export function bindReaderEvents(): void {
@@ -975,6 +1161,7 @@ export function bindReaderEvents(): void {
     }
   });
   bindAnnotationEvents();
+  bindComicLightboxEvents();
   bindInteractiveInkCanvas("leftInkCanvas");
   bindInteractiveInkCanvas("rightInkCanvas");
 
@@ -1003,10 +1190,15 @@ export function bindReaderEvents(): void {
     });
   };
   $("btnToggleMode").onclick = () => {
-    appState.prefs.scrollMode = !appState.prefs.scrollMode;
+    const nextScroll = !$("readerView").classList.contains("scroll-mode");
+    appState.prefs.scrollMode = nextScroll;
     savePrefs();
-    $("readerView").classList.toggle("scroll-mode", appState.prefs.scrollMode);
+    $("readerView").classList.toggle("scroll-mode", nextScroll);
     updateModeButtons();
+    if (appState.activeBook) {
+      if (nextScroll) renderScrollReader();
+      else renderCurrentSpread();
+    }
   };
 
   $("bookmarkRibbon").addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -1025,6 +1217,10 @@ export function bindReaderEvents(): void {
 
   window.addEventListener("keydown", (e) => {
     if (!$("readerView").classList.contains("open")) return;
+    if ($opt("imageLightboxBackdrop")?.classList.contains("open")) {
+      if (e.key === "Escape") closeImageLightbox();
+      return;
+    }
     if ($opt("noteModalBackdrop")?.classList.contains("open")) {
       if (e.key === "Escape") closeNoteEditorModal();
       return;

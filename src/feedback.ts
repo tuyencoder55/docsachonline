@@ -1,7 +1,29 @@
 // Mục đích: Tải sách thành viên (PDF.js + clean.ts), lưu trữ đồng bộ và hộp thư góp ý / phản hồi Admin.
 import { syncAnnotationsFromSupabase } from "./annotations";
 import { convertText, toBookJson } from "./clean";
-import { FEEDBACK_SEEN_KEY, LOCAL_FEEDBACKS_KEY, LOCAL_USER_BOOKS_KEY } from "./config";
+import {
+  blobToDataUrl,
+  buildComicFromImageFiles,
+  detectBookKindFromData,
+  exportComicPayloadAsZip,
+  extractComicFromPdfFile,
+  extractIllustratedBookFromPdf,
+  hydrateReaderImageElement,
+  importComicFromGithubOrUrls,
+  loadGithubDataRepoConfig,
+  normalizeGithubRepoSlug,
+  parseImgToken,
+  pushComicImagesToGithubRepo,
+  saveGithubDataRepoConfig,
+  unpackZipImageEntries,
+  verifyAndInitGithubDataRepo
+} from "./comic";
+import {
+  DEFAULT_GITHUB_DATA_REPO,
+  FEEDBACK_SEEN_KEY,
+  LOCAL_FEEDBACKS_KEY,
+  LOCAL_USER_BOOKS_KEY
+} from "./config";
 import {
   extractTextFromPdfFile,
   repairBrokenVietnamesePdfSpacing,
@@ -24,7 +46,34 @@ import {
   savePrefs,
   showSpineToast
 } from "./state";
-import type { FeedbackItem, UserBookRecord } from "./types";
+import type {
+  BookContentData,
+  ComicQualityPreset,
+  FeedbackItem,
+  PdfImportMode,
+  PendingUploadPayload,
+  UserBookRecord
+} from "./types";
+
+const COVER_META_CACHE_KEY = "book_reader_kit_v2_cover_meta";
+
+function loadCachedBookMetaMap(): Record<string, { cover?: string; kind?: string }> {
+  try {
+    return JSON.parse(localStorage.getItem(COVER_META_CACHE_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function saveCachedBookMeta(rawId: string, meta: { cover?: string; kind?: string }): void {
+  try {
+    const map = loadCachedBookMetaMap();
+    map[rawId] = meta;
+    localStorage.setItem(COVER_META_CACHE_KEY, JSON.stringify(map));
+  } catch {
+    // Bỏ qua nếu bộ nhớ đầy
+  }
+}
 
 export function updateAdminBadgeCount(): void {
   const pendingCount = appState.myUserBooks.filter((x) => x.status === "pending").length;
@@ -44,21 +93,28 @@ export async function loadSupabaseBooksAndProgress(): Promise<void> {
 
   if (Array.isArray(uBooks)) {
     const typedBooks = uBooks as UserBookRecord[];
+    const metaCache = loadCachedBookMetaMap();
     appState.myUserBooks = typedBooks.filter((x) => x.owner_id === appState.currentUser?.id);
     appState.sharedUserBooks = typedBooks
       .filter((x) => x.shared && x.status === "approved")
-      .map((x) => ({
-        id: `u:${x.id}`,
-        rawId: x.id,
-        owner_id: x.owner_id,
-        title: x.title,
-        author: x.author || "Không rõ",
-        chapters: x.chapters || 1,
-        chars: x.chars || 0,
-        contributor: x.contributor || "Bạn đọc",
-        added: (x.created_at || "").slice(0, 10),
-        isSupabaseBook: true
-      }));
+      .map((x) => {
+        const cached = metaCache[x.id] || {};
+        return {
+          id: `u:${x.id}`,
+          rawId: x.id,
+          owner_id: x.owner_id,
+          kind: (cached.kind as "text" | "illustrated" | "comic" | undefined) || undefined,
+          cover: cached.cover || "",
+          title: x.title,
+          author: x.author || "Không rõ",
+          chapters: x.chapters || 1,
+          chars: x.chars || 0,
+          contributor: x.contributor || "Bạn đọc",
+          added: (x.created_at || "").slice(0, 10),
+          isSupabaseBook: true
+        };
+      });
+    void enrichSharedBookCoversInBackground();
   }
 
   const { data: progs } = await appState.sb
@@ -93,6 +149,8 @@ export function loadLocalUserBooks(): void {
           .filter((x) => x.shared && x.status === "approved")
           .map((x) => ({
             id: x.id,
+            kind: detectBookKindFromData(x.bookData),
+            cover: x.bookData?.coverUrl || "",
             title: x.title,
             author: x.author || "Không rõ",
             chapters: x.chapters || 1,
@@ -119,74 +177,471 @@ export function saveLocalUserBooks(): void {
   updateLibraryHeaderCount();
 }
 
-export async function handleSelectedBookFile(file: File | null | undefined): Promise<void> {
-  if (!file) return;
+// Tải nhẹ thông tin ảnh bìa & loại truyện (comic / illustrated) cho các cuốn trên kệ chung chưa có cache
+async function enrichSharedBookCoversInBackground(): Promise<void> {
+  if (!appState.sb) return;
+  const metaCache = loadCachedBookMetaMap();
+  let anyUpdated = false;
+
+  for (const sbBook of appState.sharedUserBooks) {
+    if (!sbBook.rawId || !sbBook.owner_id || metaCache[sbBook.rawId] !== undefined) continue;
+    try {
+      const { data, error } = await appState.sb.storage
+        .from("user-books")
+        .download(`${sbBook.owner_id}/${sbBook.rawId}.json`);
+      if (error || !data) continue;
+      // Chỉ đọc nhanh các file manifest nhẹ (< 600 KB) để lấy bìa truyện tranh / sách minh họa
+      if (data.size > 600 * 1024) {
+        saveCachedBookMeta(sbBook.rawId, { kind: "text", cover: "" });
+        continue;
+      }
+      const parsed = JSON.parse(await data.text()) as BookContentData;
+      const kind = detectBookKindFromData(parsed);
+      const cover = parsed.coverUrl || "";
+      saveCachedBookMeta(sbBook.rawId, { kind, cover });
+      sbBook.kind = kind;
+      if (cover) sbBook.cover = cover;
+      anyUpdated = true;
+    } catch {
+      // Bỏ qua lỗi mạng nền
+    }
+  }
+
+  if (anyUpdated && appState.currentTab === "shelf") {
+    appActions.renderBookshelf();
+  }
+}
+
+async function renderUploadPreviewUI(
+  defaultTitle: string,
+  payload: PendingUploadPayload
+): Promise<void> {
+  $input("upTitleInput").value = defaultTitle;
+  $input("upAuthorInput").value = "Không rõ";
+
+  const strip = $opt("upComicPreviewStrip");
+  const sampleBox = $("upSampleText");
+
+  if (payload.kind === "comic" || payload.kind === "illustrated") {
+    const kindLabel =
+      payload.kind === "comic" ? "🎨 Truyện tranh / Manga" : "🖼 Sách chữ kèm Tranh minh họa";
+    const imgTotal = payload.imageBlobs?.length || Object.keys(payload.bookJson.images || {}).length;
+    $("upStatsText").textContent = `${kindLabel}: ${payload.chaptersCount} chương · ${imgTotal} khung tranh · ~${Math.max(1, Math.round(payload.sizeBytes / 1024)).toLocaleString("vi-VN")} KB`;
+
+    if (strip) {
+      strip.textContent = "";
+      strip.style.display = "flex";
+      const previewSources: string[] = [];
+
+      if (payload.imageBlobs && payload.imageBlobs.length > 0) {
+        for (const item of payload.imageBlobs.slice(0, 6)) {
+          previewSources.push(await blobToDataUrl(item.blob));
+        }
+      } else if (payload.bookJson.images) {
+        previewSources.push(...Object.values(payload.bookJson.images).slice(0, 6));
+      }
+
+      previewSources.forEach((src) => {
+        const img = document.createElement("img");
+        img.src = src;
+        img.alt = "Xem trước trang truyện";
+        strip.append(img);
+      });
+    }
+
+    if (payload.kind === "comic") {
+      const chapList = Object.values(payload.bookJson.titles).slice(0, 8).join(" · ");
+      sampleBox.textContent = `Danh sách chương đã nhận diện: ${chapList}`;
+    } else {
+      const firstTitle = payload.bookJson.titles["1"] || "Chương 1";
+      const firstBody = (payload.bookJson.texts["1"] || "").slice(0, 700);
+      sampleBox.textContent = `[${firstTitle}]\n\n${firstBody}…`;
+    }
+  } else {
+    if (strip) {
+      strip.textContent = "";
+      strip.style.display = "none";
+    }
+    $("upStatsText").textContent = `Đã tách thành công: ${payload.chaptersCount} chương · ${payload.chars.toLocaleString("vi-VN")} ký tự · ${Math.round(payload.sizeBytes / 1024)} KB`;
+    const firstTitle = payload.bookJson.titles["1"] || "Chương 1";
+    const firstBody = payload.bookJson.texts["1"] || "";
+    sampleBox.textContent = `[${firstTitle}]\n\n${firstBody.slice(0, 900)}${firstBody.length > 900 ? "…" : ""}`;
+  }
+
+  const exportZipBtn = $opt("btnExportWebpZip");
+  if (exportZipBtn) {
+    exportZipBtn.style.display =
+      payload.imageBlobs && payload.imageBlobs.length > 0 ? "inline-flex" : "none";
+  }
+
+  appState.pendingUploadData = payload;
+  $("uploadPreviewBox").style.display = "block";
+}
+
+function getSelectedComicQuality(): ComicQualityPreset {
+  const raw = ($opt("comicQualitySelect") as HTMLSelectElement | null)?.value;
+  if (raw === "balanced" || raw === "hd") return raw;
+  return "eco";
+}
+
+export async function handleExportPendingComicZip(): Promise<void> {
+  if (!appState.pendingUploadData || !appState.pendingUploadData.imageBlobs?.length) return;
+  const title = ($input("upTitleInput").value || "").trim() || "truyen-tranh";
+  const btn = $opt("btnExportWebpZip") as HTMLButtonElement | null;
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Đang đóng gói .zip…";
+  }
+  try {
+    const { zipBlob, folderSlug } = await exportComicPayloadAsZip(
+      title,
+      appState.pendingUploadData
+    );
+    const url = URL.createObjectURL(zipBlob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${folderSlug}-webp.zip`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    showSpineToast(
+      `Đã tải '${folderSlug}-webp.zip'! Hãy giải nén đưa lên Repo GitHub Public rồi dán link vào tab GitHub để tốn 0 MB Supabase.`
+    );
+  } catch (err) {
+    showSpineToast(err instanceof Error ? err.message : String(err));
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "📦 Tải gói .webp nhẹ (.zip) đưa lên GitHub (0 MB Cloud)";
+    }
+  }
+}
+
+export async function handleSelectedBookFiles(
+  fileList: FileList | File[] | null | undefined
+): Promise<void> {
+  const files = fileList ? Array.from(fileList) : [];
+  if (!files.length) return;
+
   const progEl = $("uploadProgressText");
   $("uploadPreviewBox").style.display = "none";
   appState.pendingUploadData = null;
+  const qualityPreset = getSelectedComicQuality();
 
   try {
-    let rawText = "";
+    // Nếu người dùng chọn nhiều file ảnh (.jpg, .png, .webp) cùng lúc -> gom thành bộ truyện tranh
+    if (files.length > 1 || /\.(jpe?g|png|webp|gif|bmp)$/i.test(files[0].name)) {
+      const entries = files
+        .filter((f) => /\.(jpe?g|png|webp|gif|bmp)$/i.test(f.name))
+        .map((f) => ({ name: f.webkitRelativePath || f.name, blob: f }));
+      progEl.textContent = `Đang tối ưu & nén ${entries.length} trang ảnh sang WebP siêu nhẹ…`;
+      const payload = await buildComicFromImageFiles(
+        entries,
+        (cur, total) => {
+          progEl.textContent = `Đang tối ưu & nén trang ảnh ${cur} / ${total} sang WebP…`;
+        },
+        qualityPreset
+      );
+      const baseTitle = files[0].name.replace(/\.[^.]+$/, "").replace(/[_-\d]+$/g, "").trim() || "Truyện tranh mới";
+      await renderUploadPreviewUI(baseTitle, payload);
+      progEl.textContent = `Đã nén xong ${entries.length} trang tranh! Kiểm tra dung lượng bên dưới.`;
+      return;
+    }
+
+    const file = files[0];
     const ext = (file.name.split(".").pop() || "").toLowerCase();
-    if (ext === "pdf") {
-      progEl.textContent = "Đang khởi tạo bộ đọc PDF…";
-      rawText = await extractTextFromPdfFile(file, (p, total) => {
-        progEl.textContent = `Đang tách chữ trang ${p} / ${total}…`;
-      });
-    } else if (ext === "txt") {
-      progEl.textContent = "Đang đọc file văn bản…";
-      rawText = repairDetachedDropCaps(
-        repairBrokenVietnamesePdfSpacing((await file.text()).normalize("NFC"))
-      );
-    } else {
-      throw new Error("Chỉ hỗ trợ file .pdf hoặc .txt");
-    }
-
-    const wrapped = !$input("chkNoUnwrap").checked;
-    const { chapters } = convertText(rawText, { wrapped });
-    if (!chapters.length) {
-      throw new Error("Không trích xuất được nội dung chương hợp lệ từ file này.");
-    }
-
-    const bookJson = toBookJson(chapters);
-    const jsonStr = JSON.stringify(bookJson);
-    const sizeBytes = new Blob([jsonStr]).size;
-    const totalChars = chapters.reduce((acc, c) => acc + Array.from(c.body).length, 0);
-
-    if (totalChars > 3_000_000) {
-      throw new Error(
-        `Sách vượt quá giới hạn 3.000.000 ký tự (${totalChars.toLocaleString("vi-VN")} ký tự).`
-      );
-    }
-    if (sizeBytes > 10 * 1024 * 1024) {
-      throw new Error("Dữ liệu chữ sau khi xử lý vượt quá 10 MB.");
-    }
-
     const defaultTitle = file.name
-      .replace(/\.(pdf|txt)$/i, "")
+      .replace(/\.(pdf|txt|zip|cbz)$/i, "")
       .replace(/[_-]+/g, " ")
       .trim();
-    $input("upTitleInput").value = defaultTitle;
-    $input("upAuthorInput").value = "Không rõ";
-    $("upStatsText").textContent = `Đã tách thành công: ${chapters.length} chương · ${totalChars.toLocaleString("vi-VN")} ký tự · ${Math.round(sizeBytes / 1024)} KB`;
 
-    const firstChap = chapters[0];
-    $("upSampleText").textContent = `[${firstChap.title}]\n\n${firstChap.body.slice(0, 900)}${firstChap.body.length > 900 ? "…" : ""}`;
+    if (ext === "zip" || ext === "cbz") {
+      progEl.textContent = `Đang giải nén kho ảnh từ file ${file.name}…`;
+      const entries = await unpackZipImageEntries(file);
+      const payload = await buildComicFromImageFiles(
+        entries,
+        (cur, total) => {
+          progEl.textContent = `Đang khử nhiễu & nén trang tranh ${cur} / ${total} sang WebP…`;
+        },
+        qualityPreset
+      );
+      await renderUploadPreviewUI(defaultTitle, payload);
+      progEl.textContent = `Đã giải nén & tối ưu xong ${file.name}!`;
+      return;
+    }
 
-    appState.pendingUploadData = {
-      chaptersCount: chapters.length,
-      chars: totalChars,
-      sizeBytes,
-      bookJson,
-      jsonStr
-    };
-    progEl.textContent = `Đã đọc xong file ${file.name}. Kiểm tra bản xem trước bên dưới rồi bấm Lưu & Gửi sách.`;
-    $("uploadPreviewBox").style.display = "block";
+    const importMode = (($opt("pdfImportModeSelect") as HTMLSelectElement | null)?.value ||
+      "auto-text") as PdfImportMode;
+    const wrapped = !$input("chkNoUnwrap").checked;
+
+    if (ext === "pdf") {
+      if (importMode === "comic") {
+        progEl.textContent = "Đang khử nhiễu & nén trang truyện tranh siêu nhẹ từ PDF…";
+        const payload = await extractComicFromPdfFile(
+          file,
+          (p, total) => {
+            progEl.textContent = `Đang tối ưu trang tranh ${p} / ${total} sang WebP siêu nhẹ…`;
+          },
+          qualityPreset
+        );
+        await renderUploadPreviewUI(defaultTitle, payload);
+        progEl.textContent = `Đã chuyển đổi xong ${file.name} sang Truyện tranh siêu nhẹ!`;
+        return;
+      }
+
+      if (importMode === "illustrated") {
+        progEl.textContent = "Đang tách chữ và trích xuất tranh minh họa từ PDF…";
+        const payload = await extractIllustratedBookFromPdf(file, wrapped, (p, total) => {
+          progEl.textContent = `Đang đọc chữ & quét tranh trang ${p} / ${total}…`;
+        });
+        await renderUploadPreviewUI(defaultTitle, payload);
+        progEl.textContent = `Đã xử lý xong sách minh họa ${file.name}!`;
+        return;
+      }
+
+      // Chế độ auto-text: ưu tiên tách chữ 2D, nếu phát hiện PDF toàn trang ảnh (truyện tranh / bản scan) thì tự động chuyển sang chế độ Truyện tranh!
+      progEl.textContent = "Đang khởi tạo bộ đọc PDF…";
+      try {
+        const rawText = await extractTextFromPdfFile(file, (p, total) => {
+          progEl.textContent = `Đang tách chữ trang ${p} / ${total}…`;
+        });
+        const { chapters } = convertText(rawText, { wrapped });
+        if (!chapters.length) throw new Error("PDF không có chương chữ");
+
+        const bookJson = toBookJson(chapters);
+        bookJson.kind = "text";
+        const jsonStr = JSON.stringify(bookJson);
+        const sizeBytes = new Blob([jsonStr]).size;
+        const totalChars = chapters.reduce((acc, c) => acc + Array.from(c.body).length, 0);
+
+        if (totalChars > 3_000_000) {
+          throw new Error(
+            `Sách vượt quá giới hạn 3.000.000 ký tự (${totalChars.toLocaleString("vi-VN")} ký tự).`
+          );
+        }
+        if (sizeBytes > 10 * 1024 * 1024) {
+          throw new Error("Dữ liệu chữ sau khi xử lý vượt quá 10 MB.");
+        }
+
+        await renderUploadPreviewUI(defaultTitle, {
+          kind: "text",
+          chaptersCount: chapters.length,
+          chars: Math.max(1, totalChars),
+          sizeBytes,
+          bookJson,
+          jsonStr
+        });
+        progEl.textContent = `Đã đọc xong file ${file.name}. Kiểm tra bản xem trước bên dưới rồi bấm Lưu.`;
+        return;
+      } catch (pdfErr) {
+        const errMsg = pdfErr instanceof Error ? pdfErr.message : String(pdfErr);
+        if (/ảnh scan|không trích xuất|không có chương/i.test(errMsg)) {
+          progEl.textContent =
+            "Phát hiện PDF dạng trang ảnh — đang tự động khử nhiễu & chuyển sang Truyện tranh WebP siêu nhẹ…";
+          const comicPayload = await extractComicFromPdfFile(
+            file,
+            (p, total) => {
+              progEl.textContent = `Đang tối ưu trang ảnh ${p} / ${total} sang WebP siêu nhẹ…`;
+            },
+            qualityPreset
+          );
+          await renderUploadPreviewUI(defaultTitle, comicPayload);
+          progEl.textContent = `Đã chuyển PDF ảnh ${file.name} thành Truyện tranh siêu nhẹ!`;
+          return;
+        }
+        throw pdfErr;
+      }
+    }
+
+    if (ext === "txt") {
+      progEl.textContent = "Đang đọc file văn bản…";
+      const rawText = repairDetachedDropCaps(
+        repairBrokenVietnamesePdfSpacing((await file.text()).normalize("NFC"))
+      );
+      const { chapters } = convertText(rawText, { wrapped });
+      if (!chapters.length) {
+        throw new Error("Không trích xuất được nội dung chương hợp lệ từ file này.");
+      }
+      const bookJson = toBookJson(chapters);
+      bookJson.kind = "text";
+      const jsonStr = JSON.stringify(bookJson);
+      const sizeBytes = new Blob([jsonStr]).size;
+      const totalChars = chapters.reduce((acc, c) => acc + Array.from(c.body).length, 0);
+      await renderUploadPreviewUI(defaultTitle, {
+        kind: "text",
+        chaptersCount: chapters.length,
+        chars: Math.max(1, totalChars),
+        sizeBytes,
+        bookJson,
+        jsonStr
+      });
+      progEl.textContent = `Đã đọc xong file ${file.name}.`;
+      return;
+    }
+
+    throw new Error("Chỉ hỗ trợ file .pdf, .zip, .cbz, ảnh (.jpg/.png/.webp) hoặc .txt");
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     progEl.textContent = `Lỗi: ${msg}`;
     showSpineToast(msg);
   }
+}
+
+export async function handleSelectedBookFile(file: File | null | undefined): Promise<void> {
+  await handleSelectedBookFiles(file ? [file] : []);
+}
+
+export async function handleScanGithubComic(): Promise<void> {
+  const area = document.getElementById("githubRepoUrlInput") as HTMLTextAreaElement | null;
+  const statusEl = $opt("githubScanStatus");
+  const btn = $opt("btnScanGithubComic") as HTMLButtonElement | null;
+  if (!area) return;
+
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Đang quét kho ảnh…";
+  }
+  if (statusEl) statusEl.textContent = "Đang kết nối GitHub API để lấy danh sách chương & ảnh…";
+  $("uploadPreviewBox").style.display = "none";
+
+  try {
+    const { suggestedTitle, payload } = await importComicFromGithubOrUrls(area.value);
+    await renderUploadPreviewUI(suggestedTitle, payload);
+    if (statusEl) {
+      statusEl.textContent = `✓ Đã tìm thấy ${payload.chaptersCount} chương (${payload.chars} trang tranh qua CDN)!`;
+    }
+    showSpineToast(`Đã quét thành công bộ truyện '${suggestedTitle}' từ GitHub!`);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (statusEl) statusEl.textContent = `Lỗi: ${msg}`;
+    showSpineToast(msg);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "🔍 Quét chương & ảnh tự động →";
+    }
+  }
+}
+
+export function switchUploadSourceTab(mode: "file" | "github"): void {
+  appState.uploadSourceTab = mode;
+  $opt("btnUploadTabFile")?.classList.toggle("active", mode === "file");
+  $opt("btnUploadTabGithub")?.classList.toggle("active", mode === "github");
+  const pFile = $opt("uploadPaneFile");
+  const pGh = $opt("uploadPaneGithub");
+  if (pFile) pFile.style.display = mode === "file" ? "block" : "none";
+  if (pGh) pGh.style.display = mode === "github" ? "block" : "none";
+}
+
+export function syncGithubDataStorageBarUI(): void {
+  const bar = $opt("ghDataStorageBar");
+  if (!bar) return;
+  const canConfigure = !appState.sb || isAdminUser();
+  bar.style.display = canConfigure ? "block" : "none";
+  if (!canConfigure) return;
+
+  const cfg = loadGithubDataRepoConfig();
+  const badge = $opt("ghDataStatusBadge");
+  const repoLbl = $opt("ghDataRepoLabel");
+  const autoWrap = $opt("ghAutoPushWrap");
+  const autoChk = $opt("chkAutoPushGithub") as HTMLInputElement | null;
+  const btnToggle = $opt("btnToggleGhConfig");
+  const repoIn = $opt("ghDataRepoInput") as HTMLInputElement | null;
+  const tokIn = $opt("ghDataTokenInput") as HTMLInputElement | null;
+
+  if (repoLbl) repoLbl.textContent = cfg.repo || DEFAULT_GITHUB_DATA_REPO;
+  if (repoIn && !repoIn.value) {
+    repoIn.value = `https://github.com/${cfg.repo || DEFAULT_GITHUB_DATA_REPO}.git`;
+  }
+  if (tokIn && cfg.token && !tokIn.value) {
+    tokIn.value = cfg.token;
+  }
+
+  if (cfg.token) {
+    if (badge) {
+      badge.className = "gh-data-pill connected";
+      badge.textContent = cfg.enabled
+        ? "🟢 Đã kết nối · Tự đẩy ảnh sang GitHub (0 MB Supabase)"
+        : "⚪ Đã lưu Token (Đang tạm tắt tự đẩy)";
+    }
+    if (autoWrap) autoWrap.style.display = "inline-flex";
+    if (autoChk) autoChk.checked = cfg.enabled;
+    if (btnToggle) btnToggle.textContent = "⚙️ Đổi Token / Kho";
+  } else {
+    if (badge) {
+      badge.className = "gh-data-pill";
+      badge.textContent = "🟡 Chưa gắn Token (Ảnh đang lưu trên Supabase)";
+    }
+    if (autoWrap) autoWrap.style.display = "none";
+    if (btnToggle) btnToggle.textContent = "🔑 Gắn Token tự động đẩy ảnh";
+  }
+}
+
+export function toggleGithubDataConfigDrawer(): void {
+  const drawer = $opt("ghDataConfigDrawer");
+  if (!drawer) return;
+  const isOpen = drawer.style.display !== "none";
+  drawer.style.display = isOpen ? "none" : "block";
+}
+
+export async function handleSaveGithubDataConfig(): Promise<void> {
+  const repoIn = $opt("ghDataRepoInput") as HTMLInputElement | null;
+  const tokIn = $opt("ghDataTokenInput") as HTMLInputElement | null;
+  const msgEl = $opt("ghDataTestMsg");
+  const btn = $opt("btnSaveGhConfig") as HTMLButtonElement | null;
+  if (!repoIn || !tokIn) return;
+
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Đang kiểm tra & khởi tạo kho…";
+  }
+  if (msgEl) {
+    msgEl.style.color = "var(--fg-muted)";
+    msgEl.textContent = "Đang kết nối GitHub API và chuẩn bị nhánh main…";
+  }
+
+  try {
+    const { slug, branch } = await verifyAndInitGithubDataRepo(repoIn.value, tokIn.value);
+    saveGithubDataRepoConfig({ repo: slug, token: tokIn.value.trim(), enabled: true });
+    syncGithubDataStorageBarUI();
+    if (msgEl) {
+      msgEl.style.color = "#1e8449";
+      msgEl.textContent = `✓ Đã kết nối '${slug}' (nhánh ${branch})! Từ giờ bấm Lưu truyện là ảnh tự bắn thẳng sang GitHub (0 MB Supabase).`;
+    }
+    showSpineToast(`Đã kích hoạt kho lưu trữ ảnh '${slug}' thành công!`);
+    setTimeout(() => {
+      const drawer = $opt("ghDataConfigDrawer");
+      if (drawer) drawer.style.display = "none";
+    }, 1800);
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    if (msgEl) {
+      msgEl.style.color = "#c0392b";
+      msgEl.textContent = `✕ ${errMsg}`;
+    }
+    showSpineToast(errMsg);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "🔌 Kiểm tra & Kích hoạt Kho GitHub →";
+    }
+  }
+}
+
+export function handleClearGithubDataConfig(): void {
+  const repoIn = $opt("ghDataRepoInput") as HTMLInputElement | null;
+  const tokIn = $opt("ghDataTokenInput") as HTMLInputElement | null;
+  const msgEl = $opt("ghDataTestMsg");
+  const keepSlug = normalizeGithubRepoSlug(repoIn?.value || DEFAULT_GITHUB_DATA_REPO);
+  saveGithubDataRepoConfig({ repo: keepSlug, token: "", enabled: false });
+  if (tokIn) tokIn.value = "";
+  if (msgEl) {
+    msgEl.style.color = "var(--fg-muted)";
+    msgEl.textContent = "Đã xóa Token khỏi trình duyệt.";
+  }
+  syncGithubDataStorageBarUI();
+  showSpineToast("Đã ngắt kết nối Token GitHub trên trình duyệt này.");
 }
 
 export async function submitPendingUserBook(): Promise<void> {
@@ -211,14 +666,79 @@ export async function submitPendingUserBook(): Promise<void> {
   try {
     if (appState.sb && appState.currentUser && isApprovedUser()) {
       const bookId = crypto.randomUUID();
+      const uploadedPaths: string[] = [];
+      const imgBlobs = appState.pendingUploadData.imageBlobs || [];
+      const ghCfg = loadGithubDataRepoConfig();
+      const useGithubStorage =
+        imgBlobs.length > 0 && Boolean(ghCfg.token) && ghCfg.enabled && isAdminUser();
+
+      let finalJsonStr = appState.pendingUploadData.jsonStr;
+      let finalSizeBytes = appState.pendingUploadData.sizeBytes;
+      let finalCoverUrl = appState.pendingUploadData.bookJson.coverUrl || "";
+
+      if (useGithubStorage) {
+        // Đẩy toàn bộ trang ảnh .webp sang Repo GitHub riêng (tuyenvibecode/data-truyen) chỉ trong 1 Commit -> tốn 0 MB ảnh trên Supabase!
+        btn.textContent = `Đang kết nối kho ${ghCfg.repo}…`;
+        const { cdnImages, firstCoverUrl } = await pushComicImagesToGithubRepo(
+          title,
+          bookId,
+          imgBlobs,
+          ghCfg,
+          (done, total) => {
+            btn.textContent = `Đang đẩy ảnh lên GitHub ${done}/${total}…`;
+          }
+        );
+
+        const ghBookJson: BookContentData = {
+          ...appState.pendingUploadData.bookJson,
+          coverUrl: finalCoverUrl || firstCoverUrl,
+          images: {
+            ...(appState.pendingUploadData.bookJson.images || {}),
+            ...cdnImages
+          }
+        };
+        finalCoverUrl = ghBookJson.coverUrl || "";
+        finalJsonStr = JSON.stringify(ghBookJson);
+        finalSizeBytes = new Blob([finalJsonStr]).size;
+      } else if (imgBlobs.length > 0) {
+        // Nếu chưa gắn Token GitHub: tải song song theo lô 4 ảnh vào Supabase Storage <uid>/<bookId>.json/<img.webp>
+        const BATCH = 4;
+        for (let i = 0; i < imgBlobs.length; i += BATCH) {
+          const slice = imgBlobs.slice(i, i + BATCH);
+          btn.textContent = `Đang tải ảnh ${Math.min(i + BATCH, imgBlobs.length)}/${imgBlobs.length}…`;
+          await Promise.all(
+            slice.map(async (imgItem) => {
+              const imgPath = `${appState.currentUser.id}/${bookId}.json/${imgItem.fileName}`;
+              const { error: imgErr } = await appState.sb.storage
+                .from("user-books")
+                .upload(imgPath, imgItem.blob, {
+                  contentType: "image/webp",
+                  upsert: true
+                });
+              if (imgErr) {
+                throw new Error(`Lỗi tải trang ảnh ${imgItem.fileName}: ${imgErr.message}`);
+              }
+              uploadedPaths.push(imgPath);
+            })
+          );
+        }
+      }
+
+      btn.textContent = "Đang lưu mục lục…";
       const filePath = `${appState.currentUser.id}/${bookId}.json`;
-      const blob = new Blob([appState.pendingUploadData.jsonStr], { type: "application/json" });
+      const blob = new Blob([finalJsonStr], { type: "application/json" });
 
       const { error: upErr } = await appState.sb.storage.from("user-books").upload(filePath, blob, {
         contentType: "application/json",
         upsert: false
       });
-      if (upErr) throw new Error("Lỗi tải file chữ lên Storage: " + upErr.message);
+      if (upErr) {
+        if (uploadedPaths.length) {
+          await appState.sb.storage.from("user-books").remove(uploadedPaths);
+        }
+        throw new Error("Lỗi tải dữ liệu lên Storage: " + upErr.message);
+      }
+      uploadedPaths.push(filePath);
 
       const { error: dbErr } = await appState.sb.from("user_books").insert({
         id: bookId,
@@ -226,16 +746,36 @@ export async function submitPendingUserBook(): Promise<void> {
         title,
         author,
         chapters: appState.pendingUploadData.chaptersCount,
-        chars: appState.pendingUploadData.chars,
-        size_bytes: appState.pendingUploadData.sizeBytes
+        chars: Math.max(1, appState.pendingUploadData.chars),
+        size_bytes: finalSizeBytes
       });
       if (dbErr) {
-        await appState.sb.storage.from("user-books").remove([filePath]);
+        await appState.sb.storage.from("user-books").remove(uploadedPaths);
         throw new Error(dbErr.message);
       }
+
+      saveCachedBookMeta(bookId, {
+        kind: appState.pendingUploadData.kind,
+        cover: finalCoverUrl
+      });
       await loadSupabaseBooksAndProgress();
-      showSpineToast(`Đã gửi sách '${title}' lên hàng chờ Admin duyệt!`);
+      showSpineToast(
+        useGithubStorage
+          ? `Đã đẩy ${imgBlobs.length} trang tranh sang GitHub (${ghCfg.repo}) — chỉ tốn ${Math.max(1, Math.round(finalSizeBytes / 1024))} KB trên Supabase!`
+          : `Đã gửi '${title}' lên hàng chờ Admin duyệt!`
+      );
     } else {
+      // Chế độ lưu cục bộ trên trình duyệt: nhúng DataURL cho ảnh để xem offline
+      const localBookJson: BookContentData = {
+        ...appState.pendingUploadData.bookJson,
+        images: { ...(appState.pendingUploadData.bookJson.images || {}) }
+      };
+      if (appState.pendingUploadData.imageBlobs?.length) {
+        for (const item of appState.pendingUploadData.imageBlobs) {
+          localBookJson.images![item.key] = await blobToDataUrl(item.blob);
+        }
+      }
+
       const localId = `u:local-${Date.now()}`;
       appState.myUserBooks.unshift({
         id: localId,
@@ -250,10 +790,10 @@ export async function submitPendingUserBook(): Promise<void> {
         contributor: "",
         reject_reason: "",
         created_at: new Date().toISOString(),
-        bookData: appState.pendingUploadData.bookJson
+        bookData: localBookJson
       });
       saveLocalUserBooks();
-      showSpineToast(`Đã lưu sách '${title}' (trạng thái Chờ duyệt — vào tab Dashboard để duyệt thử)!`);
+      showSpineToast(`Đã lưu '${title}' (vào tab Dashboard để duyệt thử)!`);
     }
 
     $("uploadPreviewBox").style.display = "none";
@@ -341,13 +881,13 @@ export function renderMyBooksList(): void {
     actWrap.style.gap = "8px";
     actWrap.style.flexWrap = "wrap";
 
-    if (b.status === "approved") {
+    if (b.status !== "rejected") {
       const btnRead = document.createElement("button");
       btnRead.type = "button";
       btnRead.className = "btn-primary";
       btnRead.style.padding = "5px 12px";
       btnRead.style.fontSize = "12.5px";
-      btnRead.textContent = "Mở đọc 3D";
+      btnRead.textContent = b.status === "approved" ? "Mở đọc 3D" : "Đọc thử 3D";
       btnRead.onclick = () => {
         void appActions.openBook({
           id: b.id.startsWith("u:") ? b.id : `u:${b.id}`,
@@ -389,8 +929,17 @@ export async function deleteUserBook(b: UserBookRecord, byAdmin: boolean): Promi
     return;
   }
   if (appState.sb && b.owner_id !== "local") {
-    const path = `${b.owner_id}/${b.id}.json`;
-    await appState.sb.storage.from("user-books").remove([path]);
+    const folderPrefix = `${b.owner_id}/${b.id}.json`;
+    const pathsToRemove = [folderPrefix];
+    const { data: subFiles } = await appState.sb.storage.from("user-books").list(folderPrefix, {
+      limit: 600
+    });
+    if (Array.isArray(subFiles)) {
+      subFiles.forEach((f: { name?: string }) => {
+        if (f && f.name) pathsToRemove.push(`${folderPrefix}/${f.name}`);
+      });
+    }
+    await appState.sb.storage.from("user-books").remove(pathsToRemove);
     const { error } = await appState.sb.from("user_books").delete().eq("id", b.id);
     if (error) {
       showSpineToast("Không xóa được: " + error.message);
@@ -820,23 +1369,70 @@ export async function adminDeleteFeedback(f: FeedbackItem): Promise<void> {
 export async function previewUserBookContent(b: UserBookRecord): Promise<void> {
   $("previewModalTitle").textContent = `Xem trước: ${b.title}`;
   $("previewModalMeta").textContent = `Tác giả: ${b.author || "Không rõ"} · ${b.chapters || 1} chương`;
-  $("previewModalBody").textContent = "Đang tải nội dung…";
+  const bodyEl = $("previewModalBody");
+  bodyEl.textContent = "Đang tải nội dung…";
   $("previewModalBackdrop").classList.add("open");
 
+  const tempBookItem = {
+    id: b.id.startsWith("u:") ? b.id : `u:${b.id}`,
+    rawId: b.id,
+    owner_id: b.owner_id,
+    title: b.title,
+    author: b.author || "Không rõ",
+    chapters: b.chapters || 1,
+    isSupabaseBook: Boolean(appState.sb && b.owner_id !== "local"),
+    localData: b.bookData
+  };
+
   try {
-    const data = await loadBookScript({
-      id: b.id.startsWith("u:") ? b.id : `u:${b.id}`,
-      rawId: b.id,
-      owner_id: b.owner_id,
-      title: b.title,
-      author: b.author || "Không rõ",
-      isSupabaseBook: Boolean(appState.sb && b.owner_id !== "local"),
-      localData: b.bookData
-    });
+    const data = await loadBookScript(tempBookItem);
+    const kind = detectBookKindFromData(data);
     const firstTitle = (data.titles && data.titles["1"]) || "Chương 1";
     const firstBody = (data.texts && data.texts["1"]) || "";
-    $("previewModalBody").textContent = `[${firstTitle}]\n\n${firstBody.slice(0, 2500)}`;
+
+    if (kind === "comic") {
+      bodyEl.textContent = "";
+      const topRow = document.createElement("div");
+      topRow.style.display = "flex";
+      topRow.style.justifyContent = "space-between";
+      topRow.style.alignItems = "center";
+      topRow.style.gap = "10px";
+      topRow.style.marginBottom = "12px";
+
+      const chapLbl = document.createElement("strong");
+      chapLbl.textContent = `🎨 Truyện tranh — ${firstTitle}`;
+
+      const btnOpenFull = document.createElement("button");
+      btnOpenFull.type = "button";
+      btnOpenFull.className = "btn-primary";
+      btnOpenFull.style.padding = "6px 14px";
+      btnOpenFull.style.fontSize = "13px";
+      btnOpenFull.textContent = "📖 Mở trong Trình đọc 3D / Webtoon";
+      btnOpenFull.onclick = () => {
+        $("previewModalBackdrop").classList.remove("open");
+        void appActions.openBook(tempBookItem);
+      };
+      topRow.append(chapLbl, btnOpenFull);
+
+      const strip = document.createElement("div");
+      strip.className = "preview-comic-strip";
+      const tokens = firstBody
+        .split("\n\n")
+        .map((p) => parseImgToken(p))
+        .filter((x): x is string => Boolean(x))
+        .slice(0, 6);
+      tokens.forEach((imgKey) => {
+        const img = document.createElement("img");
+        hydrateReaderImageElement(img, imgKey, tempBookItem);
+        strip.append(img);
+      });
+
+      bodyEl.append(topRow, strip);
+      return;
+    }
+
+    bodyEl.textContent = `[${firstTitle}]\n\n${firstBody.slice(0, 2500)}`;
   } catch (err) {
-    $("previewModalBody").textContent = err instanceof Error ? err.message : String(err);
+    bodyEl.textContent = err instanceof Error ? err.message : String(err);
   }
 }

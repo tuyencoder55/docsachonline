@@ -85,6 +85,8 @@ export const appState = {
   isFlipping: false,
   flipSession: null as FlipSession | null,
   drawerMode: "toc" as DrawerModeKey,
+  comicZoomPct: 100,
+  uploadSourceTab: "file" as "file" | "github",
 
   // Bộ Cọ Highlight & Bút Viết Tay dưới chân sách
   penTrayOpen: false,
@@ -321,8 +323,14 @@ export function formatDateTime(iso: string | null | undefined): string {
 
 export function inferBookCategory(b: BookItem): string {
   if (b && b.category) return b.category;
+  if (b && b.kind === "comic") return "Truyện tranh & Manga";
+  if (b && b.kind === "illustrated") return "Light Novel & Minh họa";
   const t = ((b && b.title) || "").toLowerCase();
-  if (/đắc nhân tâm|kỹ năng|tâm|sống|tuổi trẻ|thói quen/.test(t)) return "Kỹ năng & Sống đẹp";
+  if (/manga|manhwa|webtoon|comic|truyện tranh|chap |tập \d+.*tranh|doraemon|conan|one piece|naruto|dragon ball/.test(t)) {
+    return "Truyện tranh & Manga";
+  }
+  if (/light novel|minh họa/.test(t)) return "Light Novel & Minh họa";
+  if (/đắc nhân tâm|kỹ năng|tâm|sống|tuổi trẻ|thói quen|độc lập|khí chất/.test(t)) return "Kỹ năng & Sống đẹp";
   if (/lịch sử|khoa học|tư duy|nhân sinh|kinh tế|triết/.test(t)) return "Tri thức & Nhân sinh";
   if (/dế mèn|số đỏ|mắt biếc|thạch lam|nam cao|nguyễn nhật ánh|tô hoài/.test(t)) return "Văn học Việt Nam";
   return BOOK_CATEGORIES[0];

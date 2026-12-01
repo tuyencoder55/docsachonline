@@ -40,6 +40,8 @@ export const LOCAL_FEEDBACKS_KEY = "book_reader_kit_v2_local_feedbacks";
 export const FEEDBACK_SEEN_KEY = "book_reader_kit_v2_feedback_seen";
 export const SITE_VISITS_KEY = "book_reader_kit_v2_site_visits";
 export const SESSION_VISITED_KEY = "book_reader_kit_v2_session_counted";
+export const GITHUB_DATA_CFG_KEY = "book_reader_kit_v2_gh_data_cfg";
+export const DEFAULT_GITHUB_DATA_REPO = "tuyenvibecode/data-truyen";
 
 export const INTERNAL_AUTH_DOMAIN = "tusach3d.vn";
 export const LEGACY_AUTH_DOMAIN = "tusach.local";
@@ -57,7 +59,9 @@ export const BOOK_CATEGORIES: string[] = [
   "Văn học Việt Nam",
   "Kinh điển Thế giới",
   "Tiểu thuyết Chọn lọc",
-  "Tri thức & Nhân sinh"
+  "Tri thức & Nhân sinh",
+  "Truyện tranh & Manga",
+  "Light Novel & Minh họa"
 ];
 
 export const SPINE_PALETTES: SpinePalette[] = [

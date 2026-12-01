@@ -218,6 +218,20 @@ export function repairDetachedDropCaps(text: string): string {
 // Tự động làm sạch dữ liệu sách người dùng đã tải lên trước đó ngay khi mở đọc
 export function healUserBookContent(data: BookContentData): BookContentData {
   if (!data || !data.texts) return data;
+
+  // Tuyệt đối giữ nguyên cấu trúc & bảng ánh xạ ảnh (images, coverUrl, kind) của Truyện tranh / Sách minh họa
+  if (
+    data.kind === "comic" ||
+    data.kind === "illustrated" ||
+    (data.images && Object.keys(data.images).length > 0)
+  ) {
+    return data;
+  }
+  const sampleText = Object.values(data.texts).slice(0, 2).join("\n");
+  if (sampleText.includes("[[IMG:")) {
+    return data;
+  }
+
   const keys = Object.keys(data.texts).sort((a, b) => Number(a) - Number(b));
   if (!keys.length) return data;
 
@@ -279,11 +293,11 @@ export function healUserBookContent(data: BookContentData): BookContentData {
         newTitles[key] = es.title;
         newTexts[key] = es.paras.join("\n\n");
       });
-      return { texts: newTexts, titles: newTitles };
+      return { ...data, texts: newTexts, titles: newTitles };
     }
   }
 
-  return { texts: healedTexts, titles: healedTitles };
+  return { ...data, texts: healedTexts, titles: healedTitles };
 }
 
 interface PositionedGlyph {

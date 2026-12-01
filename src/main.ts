@@ -3,6 +3,7 @@ import "./styles/base.css";
 import "./styles/shelf.css";
 import "./styles/reader.css";
 import "./styles/annotations.css";
+import "./styles/comic.css";
 import "./styles/admin.css";
 
 import { renderAdminDashboard } from "./admin";

@@ -133,41 +133,122 @@
   </div>
 </main>
 
-<!-- ================= MÀN HÌNH 3: SÁCH CỦA BẠN (TẢI PDF / TXT TRÊN TRÌNH DUYỆT) ================= -->
-<section class="panel-view" id="myBooksView" aria-label="Sách của bạn">
+<!-- ================= MÀN HÌNH 3: SÁCH & TRUYỆN CỦA BẠN (PDF / TXT / ZIP / ẢNH / REPO GITHUB) ================= -->
+<section class="panel-view" id="myBooksView" aria-label="Sách và truyện của bạn">
   <div class="card-box">
-    <h2 class="card-title">Thêm sách mới (PDF hoặc TXT)</h2>
-    <p class="card-sub" id="myBooksModeNotice">File PDF được tách chữ và chia chương ngay trên trình duyệt của bạn (PDF không gửi đi đâu). Giới hạn: 50 sách/người, 10 sách chờ duyệt, tối đa 3.000.000 ký tự/sách.</p>
+    <h2 class="card-title">Thêm Sách chữ hoặc Truyện tranh / Minh họa</h2>
+    <p class="card-sub" id="myBooksModeNotice">Hỗ trợ cả sách chữ, Light Novel có tranh minh họa và Truyện tranh (Manga / Webtoon). Ảnh được tự động nén sang chuẩn <strong>.webp</strong> siêu nhẹ và đẩy thẳng sang kho GitHub riêng <code>tuyenvibecode/data-truyen</code> (tốn 0 MB Supabase).</p>
 
-    <div class="upload-dropzone" id="pdfDropzone">
-      <input type="file" id="bookFileInput" accept=".pdf,.txt" style="display:none">
-      <div style="font-weight:700;font-size:15.5px;margin-bottom:4px">📄 Bấm để chọn file PDF hoặc TXT từ máy của bạn</div>
-      <div style="font-size:13px;color:var(--fg-muted)" id="uploadProgressText">Hỗ trợ PDF có lớp chữ (tối đa 30 MB) hoặc file văn bản .txt</div>
+    <!-- Thanh kết nối tự động Kho dữ liệu ảnh GitHub riêng (tuyenvibecode/data-truyen — chỉ hiện cho Admin) -->
+    <div class="gh-data-storage-bar" id="ghDataStorageBar" style="display:none">
+      <div class="gh-data-bar-top">
+        <div class="gh-data-bar-info">
+          <span class="gh-data-pill" id="ghDataStatusBadge">🟡 Chưa gắn Token</span>
+          <span>Kho lưu trữ ảnh Truyện: <strong id="ghDataRepoLabel">tuyenvibecode/data-truyen</strong></span>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <label id="ghAutoPushWrap" style="font-size:12.5px;font-weight:600;display:none;align-items:center;gap:5px;cursor:pointer">
+            <input type="checkbox" id="chkAutoPushGithub" checked> Tự đẩy ảnh sang GitHub (0 MB Supabase)
+          </label>
+          <button type="button" class="icon-btn" id="btnToggleGhConfig" style="height:32px;font-size:12.5px">🔑 Gắn Token tự động đẩy ảnh</button>
+        </div>
+      </div>
+
+      <div class="gh-data-drawer" id="ghDataConfigDrawer" style="display:none">
+        <div class="github-guide-note" style="margin-bottom:10px">
+          🔐 <strong>Chỉ cần cài 1 lần duy nhất (30 giây) để Web tự bắn thẳng ảnh vào <code>tuyenvibecode/data-truyen</code>:</strong><br>
+          1. Mở trang tạo Token của tài khoản <code>tuyenvibecode</code>: <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener" style="color:var(--accent);font-weight:700;text-decoration:underline">github.com/settings/personal-access-tokens/new</a><br>
+          2. Đặt tên bất kỳ (ví dụ <code>data-truyen</code>) → mục <strong>Repository access</strong> chọn <strong>Only select repositories</strong> → chọn <code>tuyenvibecode/data-truyen</code>.<br>
+          3. Mở mục <strong>Repository permissions</strong> → dòng <strong>Contents</strong> đổi thành <strong>Read and write</strong> → bấm <strong>Generate token</strong> rồi dán mã vào ô dưới! <em>(Token chỉ lưu cục bộ trên trình duyệt máy anh, không gửi đi đâu khác ngoài GitHub API).</em>
+        </div>
+        <div class="form-grid" style="margin-bottom:10px">
+          <div>
+            <label class="field-label" for="ghDataRepoInput">Kho GitHub lưu ảnh (Public)</label>
+            <input type="text" id="ghDataRepoInput" class="text-input" value="https://github.com/tuyenvibecode/data-truyen.git" placeholder="tuyenvibecode/data-truyen">
+          </div>
+          <div>
+            <label class="field-label" for="ghDataTokenInput">GitHub Token (Fine-grained hoặc Classic)</label>
+            <input type="password" id="ghDataTokenInput" class="text-input" placeholder="github_pat_... hoặc ghp_...">
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <span id="ghDataTestMsg" style="font-size:12.5px;font-weight:600;color:var(--fg-muted)"></span>
+          <div style="display:flex;gap:8px">
+            <button type="button" class="icon-btn" id="btnClearGhConfig">Xóa Token</button>
+            <button type="button" class="btn-primary" id="btnSaveGhConfig">🔌 Kiểm tra &amp; Kích hoạt Kho GitHub →</button>
+          </div>
+        </div>
+      </div>
     </div>
 
-    <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
-      <label style="font-size:13.5px;display:inline-flex;align-items:center;gap:6px;cursor:pointer">
-        <input type="checkbox" id="chkNoUnwrap"> Thơ hoặc văn bản đã chia đoạn sẵn (không gộp dòng)
-      </label>
+    <!-- Chuyển đổi: Tải file từ máy <-> Trỏ link từ Repo GitHub riêng -->
+    <div class="upload-source-tabs" role="tablist">
+      <button type="button" class="upload-source-tab active" id="btnUploadTabFile">📁 Tải file từ máy (PDF / ZIP / CBZ / Ảnh / TXT)</button>
+      <button type="button" class="upload-source-tab" id="btnUploadTabGithub">🔗 Trỏ kho ảnh từ Repo GitHub riêng (0 MB Cloud)</button>
     </div>
 
-    <!-- Khung xem trước sau khi tách chữ từ PDF/TXT -->
+    <!-- Nhánh 1: Tải file từ máy -->
+    <div id="uploadPaneFile">
+      <div class="upload-mode-options">
+        <label for="pdfImportModeSelect" style="font-weight:600;color:var(--fg)">Chế độ đọc:</label>
+        <select id="pdfImportModeSelect" class="text-input" style="width:auto;max-width:100%;padding:6px 10px">
+          <option value="auto-text">📖 Tự động: Sách chữ (tự chuyển Truyện tranh nếu PDF ảnh / ZIP)</option>
+          <option value="illustrated">🖼 Truyện chữ / Light Novel giữ kèm Tranh minh họa</option>
+          <option value="comic">🎨 Truyện tranh / Manga / Webtoon (chuyển toàn bộ sang WebP)</option>
+        </select>
+        <label for="comicQualitySelect" style="font-weight:600;color:var(--fg)">Mức nén ảnh:</label>
+        <select id="comicQualitySelect" class="text-input" style="width:auto;max-width:100%;padding:6px 10px">
+          <option value="eco" selected>⚡ Siêu nhẹ Manga (~8–12 MB/cuốn · lọc nhiễu trắng đen)</option>
+          <option value="balanced">✨ Cân bằng (~16–22 MB/cuốn · 1080px)</option>
+          <option value="hd">💎 Nét cao HD (~35–45 MB/cuốn · Webtoon màu)</option>
+        </select>
+        <label style="font-size:13px;display:inline-flex;align-items:center;gap:6px;cursor:pointer">
+          <input type="checkbox" id="chkNoUnwrap"> Giữ xuống dòng (Thơ)
+        </label>
+      </div>
+
+      <div class="upload-dropzone" id="pdfDropzone">
+        <input type="file" id="bookFileInput" accept=".pdf,.txt,.zip,.cbz,.jpg,.jpeg,.png,.webp" multiple style="display:none">
+        <div style="font-weight:700;font-size:15.5px;margin-bottom:4px">📚 Bấm chọn file PDF, ZIP/CBZ, nhiều ảnh (.jpg/.png/.webp) hoặc TXT</div>
+        <div style="font-size:13px;color:var(--fg-muted)" id="uploadProgressText">Mẹo: Nén các thư mục chương ảnh thành 1 file .zip (hoặc .cbz) để tự động chia chương truyện tranh!</div>
+      </div>
+    </div>
+
+    <!-- Nhánh 2: Trỏ từ Repo GitHub riêng / Link ảnh CDN -->
+    <div id="uploadPaneGithub" class="github-import-box" style="display:none">
+      <div class="github-guide-note">
+        💡 <strong>Quét bộ truyện có sẵn từ Repo <code>tuyenvibecode/data-truyen</code> (hoặc bất kỳ Repo Public nào):</strong><br>
+        Dán đường dẫn thư mục GitHub vào ô dưới (ví dụ: <code>https://github.com/tuyenvibecode/data-truyen/tree/main/doraemon</code>) — hệ thống tự quét toàn bộ chương và phát ảnh qua CDN <code>jsDelivr</code>! (Hoặc dán mỗi dòng 1 link ảnh trực tiếp).
+      </div>
+      <div style="margin-bottom:10px">
+        <label class="field-label" for="githubRepoUrlInput">Link thư mục Repo GitHub hoặc danh sách link ảnh</label>
+        <textarea id="githubRepoUrlInput" class="text-input" rows="3" placeholder="Ví dụ: https://github.com/tuyenvibecode/data-truyen/tree/main/books/doraemon"></textarea>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <span id="githubScanStatus" style="font-size:13px;color:var(--fg-muted)"></span>
+        <button type="button" class="btn-primary" id="btnScanGithubComic">🔍 Quét chương &amp; ảnh tự động →</button>
+      </div>
+    </div>
+
+    <!-- Khung xem trước sau khi tách chữ / nén tranh -->
     <div id="uploadPreviewBox" style="display:none;border-top:1px solid var(--line);padding-top:16px;margin-top:12px">
       <div class="form-grid">
         <div>
-          <label class="field-label" for="upTitleInput">Tên sách</label>
-          <input type="text" id="upTitleInput" class="text-input" placeholder="Nhập tên sách">
+          <label class="field-label" for="upTitleInput">Tên sách / bộ truyện</label>
+          <input type="text" id="upTitleInput" class="text-input" placeholder="Nhập tên sách hoặc tên truyện">
         </div>
         <div>
-          <label class="field-label" for="upAuthorInput">Tác giả</label>
+          <label class="field-label" for="upAuthorInput">Tác giả / Họa sĩ</label>
           <input type="text" id="upAuthorInput" class="text-input" placeholder="Tên tác giả">
         </div>
       </div>
       <div style="font-size:13.5px;font-weight:600;color:var(--accent)" id="upStatsText"></div>
+      <div class="preview-comic-strip" id="upComicPreviewStrip" style="display:none"></div>
       <div class="preview-chapter-box" id="upSampleText"></div>
-      <div style="display:flex;gap:10px;justify-content:flex-end">
+      <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap">
+        <button type="button" class="icon-btn" id="btnExportWebpZip" style="display:none;margin-right:auto" title="Tải toàn bộ ảnh WebP đã nén siêu nhẹ về máy để đẩy lên Repo GitHub riêng (tốn 0 MB trên Supabase)">📦 Tải gói .webp nhẹ (.zip) đưa lên GitHub (0 MB Cloud)</button>
         <button type="button" class="icon-btn" id="btnCancelUpload">Hủy</button>
-        <button type="button" class="btn-primary" id="btnSubmitBook">Lưu & Gửi sách →</button>
+        <button type="button" class="btn-primary" id="btnSubmitBook">Lưu &amp; Gửi lên thư viện →</button>
       </div>
     </div>
   </div>
@@ -781,6 +862,12 @@
       </div>
     </form>
   </div>
+</div>
+
+<!-- Hộp phóng to hình ảnh / trang truyện toàn màn hình -->
+<div class="image-lightbox-backdrop" id="imageLightboxBackdrop">
+  <button type="button" class="image-lightbox-close" id="btnCloseImageLightbox">Đóng ✕</button>
+  <img class="image-lightbox-img" id="imageLightboxImg" alt="Xem phóng to">
 </div>
 
 <!-- Hộp ẩn để đo chiều cao đoạn văn khi chia trang -->
