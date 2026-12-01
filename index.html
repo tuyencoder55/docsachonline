@@ -38,8 +38,8 @@
 
     <!-- Chế độ giao diện UI chung (Sáng / Tối) — tách biệt hoàn toàn với màu giấy trang sách -->
     <div class="pill-group" role="tablist" aria-label="Giao diện chung">
-      <button type="button" class="pill-btn active" data-set-ui-theme="light">☀ Giao diện Sáng</button>
-      <button type="button" class="pill-btn" data-set-ui-theme="dark">🌙 Giao diện Tối</button>
+      <button type="button" class="pill-btn active" data-set-ui-theme="light">☀ <span class="hide-xs">Giao diện </span>Sáng</button>
+      <button type="button" class="pill-btn" data-set-ui-theme="dark">🌙 <span class="hide-xs">Giao diện </span>Tối</button>
     </div>
 
     <button type="button" class="icon-btn" id="btnOpenChangePass" style="display:none" title="Đổi mật khẩu tài khoản">🔑 Đổi MK</button>
@@ -507,8 +507,8 @@
 <section id="readerView" aria-label="Trình đọc sách 3D">
   <div class="reader-topbar">
     <div class="reader-top-left">
-      <button type="button" class="icon-btn" id="btnBackShelf" title="Quay về kệ sách">← Kệ sách</button>
-      <button type="button" class="icon-btn" id="btnOpenToc" title="Mục lục & Dấu trang">☰ Mục lục</button>
+      <button type="button" class="icon-btn" id="btnBackShelf" title="Quay về kệ sách">←<span class="hide-xs"> Kệ sách</span></button>
+      <button type="button" class="icon-btn" id="btnOpenToc" title="Mục lục & Dấu trang">☰<span class="hide-xs"> Mục lục</span></button>
       <div class="reader-book-info">
         <span class="reader-book-title" id="readerBookTitle"></span>
         <span class="reader-chapter-title" id="readerChapterTitle"></span>
@@ -572,9 +572,9 @@
       <button type="button" class="icon-btn hide-mobile" id="btnToggleSpread" title="Đổi 1 trang / 2 trang">2 Trang</button>
       <button type="button" class="icon-btn" id="btnToggleMode" title="Đổi Lật 3D / Cuộn dọc">Lật 3D</button>
       <div class="pill-group" role="tablist" aria-label="Màu trang giấy sách">
-        <button type="button" class="pill-btn active" data-set-paper="warm" title="Giấy kem sáng">Giấy kem</button>
+        <button type="button" class="pill-btn active" data-set-paper="warm" title="Giấy kem sáng"><span class="hide-xs">Giấy </span>Kem</button>
         <button type="button" class="pill-btn" data-set-paper="sepia" title="Giấy vàng cổ điển">Sepia</button>
-        <button type="button" class="pill-btn" data-set-paper="night" title="Trang tối ban đêm">Trang tối</button>
+        <button type="button" class="pill-btn" data-set-paper="night" title="Trang tối ban đêm"><span class="hide-xs">Trang </span>Tối</button>
       </div>
     </div>
   </div>
@@ -714,19 +714,19 @@
   <!-- Thanh điều hướng dưới cùng -->
   <div class="reader-bottombar">
     <div class="nav-group">
-      <button type="button" class="icon-btn" id="btnPrevChap" title="Chương trước">« Chương</button>
-      <button type="button" class="icon-btn" id="btnPrevPage" title="Trang trước (Phím ←)">‹ Trang trước</button>
+      <button type="button" class="icon-btn" id="btnPrevChap" title="Chương trước">«<span class="hide-xs"> Chương</span></button>
+      <button type="button" class="icon-btn" id="btnPrevPage" title="Trang trước (Phím ←)">‹ <span class="hide-xs">Trang </span>Trước</button>
     </div>
 
     <div class="progress-wrap">
       <span id="pageCounterText">Trang 1 / 1</span>
       <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
-      <span id="chapCounterText">Chương 1</span>
+      <span id="chapCounterText" class="hide-xs">Chương 1</span>
     </div>
 
     <div class="nav-group">
-      <button type="button" class="icon-btn" id="btnNextPage" title="Trang sau (Phím →)">Trang sau ›</button>
-      <button type="button" class="icon-btn" id="btnNextChap" title="Chương sau">Chương »</button>
+      <button type="button" class="icon-btn" id="btnNextPage" title="Trang sau (Phím →)"><span class="hide-xs">Trang </span>Sau ›</button>
+      <button type="button" class="icon-btn" id="btnNextChap" title="Chương sau"><span class="hide-xs">Chương </span>»</button>
     </div>
   </div>
 </section>

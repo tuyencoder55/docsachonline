@@ -75,7 +75,12 @@
   }
 
   * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; min-height: 100vh; background: var(--bg); background-image: var(--bg-grad); color: var(--fg); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  html, body {
+    margin: 0; padding: 0; min-height: 100vh;
+    background: var(--bg); background-image: var(--bg-grad); color: var(--fg);
+    font-family: var(--font-sans); -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
   button, input, select { font: inherit; color: inherit; }
   button { cursor: pointer; }
 
@@ -115,3 +120,71 @@
     font-size: 13px; font-weight: 500; color: var(--fg-muted); transition: all 0.18s;
   }
   .pill-btn.active { background: var(--surface); color: var(--fg); box-shadow: 0 1px 4px rgba(0,0,0,0.1); }
+
+  @media (max-width: 768px) {
+    .app-header {
+      position: relative;
+      padding: 10px 12px;
+      gap: 8px;
+    }
+    .brand {
+      gap: 9px;
+      min-width: 0;
+    }
+    .brand-logo {
+      width: 32px;
+      height: 32px;
+      font-size: 17px;
+      border-radius: 8px;
+      flex-shrink: 0;
+    }
+    .brand-title {
+      font-size: 17px;
+    }
+    .brand-sub {
+      font-size: 11.5px;
+    }
+    .header-controls {
+      width: 100%;
+      gap: 6px;
+      justify-content: space-between;
+    }
+    .search-wrap {
+      order: 2;
+      flex: 1 1 100%;
+      width: 100%;
+    }
+    .search-input,
+    .search-input:focus {
+      width: 100%;
+      font-size: 16px;
+      height: 36px;
+      padding: 6px 12px 6px 32px;
+    }
+    .header-controls > .pill-group {
+      order: 3;
+    }
+    #btnOpenChangePass {
+      order: 4;
+      height: 33px;
+      padding: 0 9px;
+      font-size: 12px;
+    }
+    #btnAuthAction {
+      order: 5;
+      height: 33px;
+      padding: 0 10px;
+      font-size: 12px;
+      max-width: 175px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: inline-block;
+      line-height: 31px;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .hide-xs { display: none !important; }
+    .pill-btn { padding: 5px 9px; font-size: 12px; }
+  }

@@ -51,17 +51,20 @@ export function updateReaderTimerUI(): void {
   const bKey = appState.activeBook ? String(appState.activeBook.id) : "";
   const bookSec = bKey ? stats.byBook[bKey] || 0 : 0;
 
+  const isNarrowMobile = window.innerWidth < 640;
   if (appState.readerTimerMode === 0) {
-    el.textContent =
-      formatClockMMSS(appState.sessionReadSeconds) +
-      " · Tổng " +
-      formatDurationCompactVN(stats.totalSeconds);
+    el.textContent = isNarrowMobile
+      ? formatClockMMSS(appState.sessionReadSeconds)
+      : formatClockMMSS(appState.sessionReadSeconds) +
+        " · Tổng " +
+        formatDurationCompactVN(stats.totalSeconds);
   } else {
-    el.textContent =
-      "Hôm nay " +
-      formatDurationCompactVN(todaySec) +
-      " · Sách này " +
-      formatDurationCompactVN(bookSec);
+    el.textContent = isNarrowMobile
+      ? "Nay " + formatDurationCompactVN(todaySec)
+      : "Hôm nay " +
+        formatDurationCompactVN(todaySec) +
+        " · Sách này " +
+        formatDurationCompactVN(bookSec);
   }
 }
 

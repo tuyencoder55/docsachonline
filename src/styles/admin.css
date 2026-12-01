@@ -1,6 +1,29 @@
 /* Cổng đăng nhập, Sách của bạn, Góp ý, Dashboard Admin & Responsive */
 /* ================= BƯỚC 4: ĐĂNG NHẬP, SÁCH CỦA BẠN (PDF/TXT), KỆ CHUNG & DASHBOARD ================= */
-  .nav-tabs { display: inline-flex; gap: 6px; align-items: center; }
+  .nav-tabs {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    max-width: 100%;
+  }
+  @media (max-width: 768px) {
+    .nav-tabs {
+      order: 1;
+      width: 100%;
+      display: flex;
+      overflow-x: auto;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: 2px;
+    }
+    .nav-tabs::-webkit-scrollbar { display: none; }
+    .nav-tab-btn {
+      flex: 0 0 auto;
+      white-space: nowrap;
+      padding: 6px 12px;
+      font-size: 12.5px;
+    }
+  }
   .nav-tab-btn {
     border: 1px solid var(--line); background: var(--surface);
     padding: 6px 14px; border-radius: 99px; font-size: 13px; font-weight: 600;
@@ -240,7 +263,13 @@
     margin-left: 3px;
   }
 
-  .table-scroll-wrap {
+  .table-scroll-wrap,
+  #myBooksListContainer,
+  #adminCatalogTableWrap,
+  #adminBooksTableWrap,
+  #adminUsersTableWrap,
+  #adminRecentActivityWrap,
+  #adminStaticBooksWrap {
     width: 100%;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
@@ -427,12 +456,18 @@
     }
     .admin-side-nav {
       flex-direction: row;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
       gap: 6px;
+      padding-bottom: 2px;
     }
+    .admin-side-nav::-webkit-scrollbar { display: none; }
     .admin-side-btn {
       width: auto;
-      flex: 1 1 auto;
+      flex: 0 0 auto;
+      white-space: nowrap;
       padding: 8px 12px;
     }
     .admin-nav-group-label {
@@ -600,9 +635,15 @@
   }
 
   @media (max-width: 780px) {
-    .auth-portal-wrap { grid-template-columns: 1fr; }
-    .auth-hero-side { padding: 26px 24px; }
-    .auth-form-side { padding: 26px 24px; }
+    .auth-portal-wrap { grid-template-columns: 1fr; margin: 10px auto 24px; border-radius: 16px; }
+    .auth-hero-side { padding: 18px 18px; }
+    .auth-hero-badge { margin-bottom: 8px; font-size: 11px; }
+    .auth-hero-title { font-size: 19px; margin-bottom: 6px; }
+    .auth-hero-desc { font-size: 13px; margin-bottom: 0; line-height: 1.5; }
+    .auth-feature-list { display: none; }
+    .auth-form-side { padding: 20px 18px; }
+    .text-input, select.text-input, textarea.text-input { font-size: 16px; }
+    .modal-box { padding: 18px 16px; }
   }
 
   /* Modal xem trước */

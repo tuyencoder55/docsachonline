@@ -320,10 +320,64 @@
       grid-template-columns: 1fr;
       max-width: 580px;
       margin: 0 auto;
-      gap: 22px;
+      gap: 18px;
     }
     .shelf-side-rail {
       position: static;
+    }
+    /* Trên điện thoại & tablet dọc: đưa Kệ sách gỗ 3D lên đầu tiên để thấy sách ngay lập tức */
+    .shelf-center-col {
+      order: 1;
+    }
+    #shelfLeftRail {
+      order: 2;
+    }
+    #shelfRightRail {
+      order: 3;
+    }
+  }
+
+  @media (max-width: 600px) {
+    .shelf-cat-header {
+      padding: 0 4px 2px;
+      margin-bottom: -4px;
+    }
+    .shelf-cat-title {
+      font-size: 14.5px;
+    }
+    .shelf-scroll {
+      padding: 18px 4px 6px;
+    }
+    .spines-rack {
+      gap: 7px;
+      justify-content: safe center;
+    }
+    /* Thu gọn tỷ lệ gáy sách trên điện thoại để cả 5 cuốn đứng vừa vặn trên 1 tầng kệ gỗ */
+    .spine-book {
+      width: 58px;
+      flex: 0 0 58px;
+      height: 228px;
+      padding: 6px 4px 7px;
+    }
+    .spine-thumb-box {
+      width: 46px;
+      height: 46px;
+    }
+    .spine-vertical-title {
+      font-size: 11.5px;
+      line-height: 1.16;
+      letter-spacing: 0.02em;
+    }
+    .spine-author {
+      font-size: 7px;
+    }
+    .spine-year-box {
+      font-size: 7.5px;
+      padding: 1px 4px;
+    }
+    .rail-card {
+      padding: 14px;
+      border-radius: 14px;
     }
   }
 

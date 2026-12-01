@@ -94,6 +94,7 @@ export async function openBook(b: BookItem): Promise<void> {
 
   $("readerBookTitle").textContent = b.title;
   $("drawerBookTitle").textContent = b.title;
+  document.body.style.overflow = "hidden";
   $("readerView").classList.add("open");
   $("readerView").classList.toggle("scroll-mode", Boolean(appState.prefs.scrollMode));
   updateModeButtons();
@@ -125,6 +126,7 @@ export function closeReader(): void {
   setPenTrayOpen(false);
   closeNoteEditorModal();
   appState.pulledBookId = null;
+  document.body.style.overflow = "";
   $("readerView").classList.remove("open");
   closeDrawer();
   renderBookshelf();
@@ -388,9 +390,12 @@ export function renderCurrentSpread(): void {
 
   const step = single ? 1 : 2;
   const shownEnd = Math.min(totalP, curIdx + step);
-  $("pageCounterText").textContent = single
-    ? `Trang ${curIdx + 1} / ${totalP}`
-    : `Trang ${curIdx + 1}${shownEnd > curIdx + 1 ? "–" + shownEnd : ""} / ${totalP}`;
+  const compactMobile = window.innerWidth < 640;
+  $("pageCounterText").textContent = compactMobile
+    ? `${curIdx + 1} / ${totalP}`
+    : single
+      ? `Trang ${curIdx + 1} / ${totalP}`
+      : `Trang ${curIdx + 1}${shownEnd > curIdx + 1 ? "–" + shownEnd : ""} / ${totalP}`;
   $("chapCounterText").textContent = `Chương ${appState.currentChapter} / ${appState.totalChapters}`;
 
   const overallPct =
@@ -804,7 +809,14 @@ export function updateBookmarkRibbon(): void {
   const topBtn = $opt("btnBookmarkTop");
   if (topBtn) {
     topBtn.classList.toggle("active", saved);
-    topBtn.textContent = saved ? "🔖 Đã lưu trang" : "🔖 Đánh dấu";
+    topBtn.textContent =
+      window.innerWidth < 640
+        ? saved
+          ? "🔖 Đã lưu"
+          : "🔖"
+        : saved
+          ? "🔖 Đã lưu trang"
+          : "🔖 Đánh dấu";
   }
   $("bmCount").textContent = String(list.length);
 }

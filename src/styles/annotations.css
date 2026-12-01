@@ -517,5 +517,60 @@ html[data-paper="night"] .hl-blue   { background: rgba(59, 130, 246, 0.30); colo
 
 @media (max-width: 899px) {
   .tray-hint-text { display: none; }
-  .typo-popover { right: -40px; width: 276px; }
+
+  .typo-Quick-pill {
+    height: 32px;
+  }
+  .typo-step-btn,
+  .typo-center-trigger {
+    padding: 0 8px;
+    font-size: 12px;
+  }
+  /* Trên điện thoại: cố định bảng tùy chỉnh chữ Aa ngay dưới thanh trên để không bị cắt khuất */
+  .typo-popover {
+    position: fixed;
+    top: 90px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    z-index: 95;
+  }
+
+  /* Khay Cọ & Bút trên Mobile trượt ngang mượt 1 hàng duy nhất, không ép lùn trang sách */
+  .book-under-dock {
+    width: 100%;
+    min-height: 36px;
+  }
+  .pen-tray-collapsed-btn {
+    height: 32px;
+    padding: 0 13px;
+    font-size: 12px;
+  }
+  .pen-brush-tray.open {
+    width: 100%;
+    max-width: 100%;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    border-radius: 14px;
+    padding: 4px 8px;
+    gap: 6px;
+  }
+  .pen-brush-tray.open::-webkit-scrollbar {
+    display: none;
+  }
+  .pen-brush-tray > *,
+  .tray-subtools,
+  .ink-swatches,
+  .pen-nib-group {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .tray-tool-btn {
+    height: 29px;
+    padding: 0 9px;
+    font-size: 12px;
+  }
 }
