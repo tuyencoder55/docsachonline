@@ -56,6 +56,7 @@
     background: var(--paper-edge);
     padding: 6px;
     user-select: none;
+    touch-action: none;
   }
   /* Hiệu ứng bìa da cứng bọc ngoài mép sách */
   .flipbook-frame::before {

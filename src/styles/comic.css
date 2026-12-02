@@ -375,6 +375,13 @@ html[data-paper="night"] .leaf-face .reader-illustration-img:not(.is-loading):no
 }
 
 @media (max-width: 768px) {
+  .page-half:has(.is-comic-page),
+  .leaf-face:has(.is-comic-page) {
+    padding: 8px 10px 6px;
+  }
+  .reader-stage:has(.is-comic-page) {
+    padding: 6px 8px 4px;
+  }
   .img-zoom-pill-btn {
     opacity: 0.88;
   }

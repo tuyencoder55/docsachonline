@@ -135,6 +135,7 @@ export interface PrefsState {
   readerFont: ReaderFontKey;
   forceSingle: boolean;
   scrollMode: boolean;
+  userChoseScroll?: boolean;
   lastBookId: number | string | null;
   progress: Record<string, ReadingProgressEntry>;
   bookmarks: Record<string, BookmarkEntry[]>;

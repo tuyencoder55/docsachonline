@@ -99,6 +99,11 @@ export async function loadBookScript(b: BookItem | number | string): Promise<Boo
 export async function openBook(b: BookItem): Promise<void> {
   appState.activeBook = b;
   appState.prefs.lastBookId = b.id;
+
+  // Khôi phục mặc định Dạng Sách Lật 3D trên điện thoại nếu người dùng chưa từng chủ động bấm chuyển sang Cuộn
+  if (!appState.prefs.userChoseScroll && appState.prefs.scrollMode) {
+    appState.prefs.scrollMode = false;
+  }
   savePrefs();
 
   $("readerBookTitle").textContent = b.title;
@@ -120,12 +125,6 @@ export async function openBook(b: BookItem): Promise<void> {
     appState.activeTitles = titles;
     appState.totalChapters = Math.max(1, Object.keys(texts).length);
     $("tocCount").textContent = String(Object.keys(texts).length);
-
-    // Nếu là Truyện tranh / Manga trên điện thoại, tự bật chế độ Cuộn Webtoon sắc nét (vẫn bấm đổi sang Lật 3D được ngay)
-    if (detectedKind === "comic" && window.innerWidth < 768) {
-      appState.prefs.scrollMode = true;
-      $("readerView").classList.add("scroll-mode");
-    }
     updateModeButtons();
 
     const saved = (appState.prefs.progress && appState.prefs.progress[String(b.id)]) || {
@@ -1082,11 +1081,20 @@ export function updateModeButtons(): void {
   $("btnToggleSpread").textContent = appState.prefs.forceSingle ? "1 Trang" : "2 Trang";
   const isScrollActive = $("readerView").classList.contains("scroll-mode");
   const isComic = appState.activeBook?.kind === "comic";
-  $("btnToggleMode").textContent = isScrollActive
-    ? isComic
-      ? "Cuộn Webtoon"
-      : "Cuộn dọc"
-    : "Lật 3D";
+
+  // Ẩn cụm tăng/giảm cỡ chữ khi đang đọc Truyện tranh thuần ảnh để thanh công cụ điện thoại gọn thoáng
+  const typoWrap = $opt("typoControlWrap");
+  if (typoWrap) {
+    typoWrap.style.display = isComic ? "none" : "";
+  }
+
+  const modeBtn = $("btnToggleMode");
+  modeBtn.classList.toggle("active", isScrollActive);
+  modeBtn.textContent = isScrollActive
+    ? "📖 Về Sách 3D"
+    : isComic
+      ? "📜 Cuộn Webtoon"
+      : "📜 Cuộn dọc";
 }
 
 export function bindReaderEvents(): void {
@@ -1192,6 +1200,7 @@ export function bindReaderEvents(): void {
   $("btnToggleMode").onclick = () => {
     const nextScroll = !$("readerView").classList.contains("scroll-mode");
     appState.prefs.scrollMode = nextScroll;
+    appState.prefs.userChoseScroll = nextScroll;
     savePrefs();
     $("readerView").classList.toggle("scroll-mode", nextScroll);
     updateModeButtons();
@@ -1243,7 +1252,8 @@ export function bindReaderEvents(): void {
   });
 
   interface DragFlipState {
-    dir: "next" | "prev";
+    dir: "next" | "prev" | null;
+    tapZoneDir: "next" | "prev" | null;
     startX: number;
     startY: number;
     startTime: number;
@@ -1268,22 +1278,22 @@ export function bindReaderEvents(): void {
 
     const rect = frame.getBoundingClientRect();
     const relX = e.clientX - rect.left;
-    let dir = forcedDir;
-    if (!dir) {
-      if (relX > rect.width * 0.65) dir = "next";
-      else if (relX < rect.width * 0.35) dir = "prev";
-      else return;
+    let tapZoneDir = forcedDir;
+    if (!tapZoneDir) {
+      if (relX > rect.width * 0.64) tapZoneDir = "next";
+      else if (relX < rect.width * 0.36) tapZoneDir = "prev";
     }
 
-    if (dir === "next" && !canTurnNext()) return;
-    if (dir === "prev" && !canTurnPrev()) return;
+    if (tapZoneDir === "next" && !canTurnNext()) return;
+    if (tapZoneDir === "prev" && !canTurnPrev()) return;
 
     dragState = {
-      dir,
+      dir: forcedDir,
+      tapZoneDir,
       startX: e.clientX,
       startY: e.clientY,
       startTime: performance.now(),
-      rectWidth: Math.max(280, rect.width),
+      rectWidth: Math.max(260, rect.width),
       moved: false,
       session: null
     };
@@ -1300,12 +1310,23 @@ export function bindReaderEvents(): void {
         dragState = null;
         return;
       }
+      const swipeDir: "next" | "prev" = dragState.dir || (dx < 0 ? "next" : "prev");
+      if (swipeDir === "next" && !canTurnNext()) {
+        dragState = null;
+        return;
+      }
+      if (swipeDir === "prev" && !canTurnPrev()) {
+        dragState = null;
+        return;
+      }
+      dragState.dir = swipeDir;
       dragState.moved = true;
-      dragState.session = prepareFlipSession(dragState.dir);
+      dragState.session = prepareFlipSession(swipeDir);
     }
 
-    const span = dragState.rectWidth * (isSinglePageLayout() ? 0.75 : 0.82);
-    const raw = dragState.dir === "next" ? -dx / span : dx / span;
+    const activeDir = dragState.dir || "next";
+    const span = dragState.rectWidth * (isSinglePageLayout() ? 0.72 : 0.82);
+    const raw = activeDir === "next" ? -dx / span : dx / span;
     setFlipProgress(dragState.session, Math.min(0.98, Math.max(0.01, raw)));
   }
 
@@ -1315,16 +1336,16 @@ export function bindReaderEvents(): void {
     dragState = null;
 
     if (!st.moved) {
-      if (st.dir === "next") flipNextPage();
-      else flipPrevPage();
+      if (st.tapZoneDir === "next") flipNextPage();
+      else if (st.tapZoneDir === "prev") flipPrevPage();
       return;
     }
 
-    if (st.session) {
+    if (st.session && st.dir) {
       const elapsed = Math.max(16, performance.now() - st.startTime);
       const vx = (e.clientX - st.startX) / elapsed;
-      const fastFlick = (st.dir === "next" && vx < -0.35) || (st.dir === "prev" && vx > 0.35);
-      const shouldCommit = st.session.progress > 0.28 || fastFlick;
+      const fastFlick = (st.dir === "next" && vx < -0.32) || (st.dir === "prev" && vx > 0.32);
+      const shouldCommit = st.session.progress > 0.25 || fastFlick;
       animateFlipTo(st.session, shouldCommit ? 1 : 0, shouldCommit);
     }
   }
